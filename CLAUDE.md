@@ -266,7 +266,8 @@ Loaded by `@nestjs/config` from `.env.local`, then `.env` (`src/config/config.mo
      minutes, given for known AND unknown emails alike (in-memory `LoginFailureTracker`, mirrors the database
      lockout, so no account is revealed), and `reason: "used" | "expired" | "invalid"` next to
      `invalid_or_expired_token`. No code tells a Supabase-only account apart (it would reveal accounts); the frontend
-     shows the "Akun lama?" hint with every invalid-credentials error instead.
+     shows the "Lupa kata sandi atau punya akun lama?" hint (Phase 30 wording) with every invalid-credentials error
+     instead.
 5. Multiplayer will run on a separate realtime server (Colyseus, Node.js, TypeScript) in nusantara-play-be/realtime/, with one room per province.
 6. Hardware target: a mid-range Android phone (4 GB RAM, Chrome). Performance budget: at least 30 fps, initial 3D download max 5 MB, max 8 MB per province, max 100k triangles and 100 draw calls per scene, textures max 1024x1024 and compressed, max 20 visible avatars per room. A 2D fallback must exist for weak devices.
 7. Out of scope: open world, vehicles, combat, heavy physics, AI NPCs, day-night cycle, realtime shadows, detailed avatar editors, realistic graphics.
@@ -423,6 +424,14 @@ Loaded by `@nestjs/config` from `.env.local`, then `.env` (`src/config/config.mo
      map scenes and the bumper's map follow it. Phase 27 cleanup items fixed (form hint overlap, Indonesian-only login
      and signup, accessible names, the 3:1 `border-input` token on every form control, egrang start buttons). Details
      in the frontend CLAUDE.md "Paper map (Phase 28)".
+   - Visual polish (Phase 30, owner decisions from the Phase 28/29 reviews): the paper map is closer to the design
+     reference (1.5x thicker slabs, thinner on small islands; 1.3x mountains and volcano cones; fainter province
+     seams; hover, selected and PROT states keep their lift, rim and flag), Krakatau stands on its own small decorative
+     islet in the Sunda Strait with a smoking cone (not a province, not clickable), the concept film's scene 5 uses the
+     paper look, landscape phones show the whole archipelago below one compact title + HUD row (the map fits the screen;
+     the legend is collapsible), and the login hint reads "Lupa kata sandi atau punya akun lama? Atur kata sandi baru
+     lewat email." (local mode). Performance equal to Phase 28 (A/B). Details in the frontend CLAUDE.md "Paper map
+     tuning, Krakatau, film scene 5, landscape phones (Phase 30)".
 10. Real rewards, part 1 (Phase 15, backend only): `nusantara-play-be/src/modules/rewards/`. `RewardsService` is the
     ONLY code that changes XP and Points. Every change is one transaction: `pg_advisory_xact_lock` per user, server-built
     idempotency keys (`PROVINCE_ENTER:{userId}:{provinsiKode}`, `PROT_VIEW:{userId}:{protId}`,
@@ -709,10 +718,9 @@ Small known problems that a later phase should fix. Do not fix them in passing.
   (Phase 15 decisions log); seen once in Phase 29, passed in the full run.
 - (Phase 27) `app/landing-page/1` and `/2` (old drafts, removal waits for the cleanup phase) were only run through the
   colour codemods, not redesigned (Phase 28's form-control codemod skipped them too).
-- (Phase 28) Concept film scene 5 ("jelajah", the dive into Sumatera Selatan) still shows the old map: cream provinces
-  on a blue sea gradient. The prompt asked only for scenes 3 and 7; restyle it to the paper look in a later pass.
-- (Phase 28) On landscape phones (844x390) the hub's title card and reward HUD cover part of Sumatra and the map section
-  is taller than the viewport (`min-h-[440px]`); the camera frames the whole section, not the free area.
+- (Phase 30) On taller viewports the Jelajah map section is 1 px taller than the screen (the sticky header is 65 px, the
+  section `100dvh - 4rem`); fixed only for short viewports. On the 2d tier at 1440x900 the reward HUD covers the Aceh
+  flag (the 2D map frames the whole section). Both also on `main`.
 
 ## Engineering rules
 
@@ -815,6 +823,9 @@ Phases must not add lint errors in the files they touch. Counts below are the wh
 - Frontend after Phase 29: unchanged, 43 errors, 64 warnings (every new file is clean; touched files keep the problems
   they had: `AdminHeader.tsx` and `UserNav.tsx` no-img-element warnings).
 - Backend after Phase 29: unchanged, 219 errors, 29 warnings (every new and touched file is clean).
+- Frontend after Phase 30: unchanged, 43 errors, 64 warnings (24 new and touched source and test files, all with 0
+  problems before and after).
+- Backend after Phase 30: unchanged (only CLAUDE.md and the phase report changed).
 - Frontend `pnpm lint`: 44 errors, 87 warnings. Per rule: @typescript-eslint/no-unused-vars 47 (warn), @typescript-eslint/no-explicit-any 39, @next/next/no-img-element 26 (warn), react-hooks/exhaustive-deps 14 (warn), @typescript-eslint/no-empty-object-type 4, react-hooks/set-state-in-effect 1.
 
 ## Decisions log
@@ -1239,6 +1250,21 @@ Phases must not add lint errors in the files they touch. Counts below are the wh
   `redirectTo`; logout goes to `/`. In local mode server components get no token: the landing page's two token
   fetches became public.
 - 2026-11-27: Vitest `testTimeout` 15 s (Phase 29): the source-scanning and simulation tests stay green under load.
+- 2026-11-27: Paper map proportions (Phase 30, owner): slabs 1.5x, mountains and volcano cones 1.3x, fainter seams, the
+  whole-archipelago first view kept. The hover / selected lifts grew 1.5x with the slabs. Small islands are thinner by
+  the area of their ISLAND (polygons sharing outline vertices), not of their province polygon, so a small province on a
+  big island (DKI Jakarta, DIY) is not a hole; minimum 0.45 of the slab, because the reference keeps even islets thick.
+  Fewer, larger range mountains (spacing scales with size). Budgets judged A/B in one session against `main`.
+- 2026-11-27: Krakatau (Phase 30, owner): its own decorative islet at the GVP position, enlarged to 0.16° so it can be
+  seen, smoking cone, full and lite tiers, never pickable, merged into the islands mesh after the provinces (no extra
+  draw call); Karangetang, Gamalama and Banda Api stay out. The 2d tier has no islet (the prompt named full and lite).
+- 2026-11-27: Landscape phones (Phase 30): "short" = at most 500 px high (one number for CSS and JS). The overlays move
+  into one compact row and the maps frame the archipelago in the free area below it (camera target and distance for
+  3D, a taller viewBox for 2D) instead of hiding the title card; the legend becomes a toggle there. The other layouts
+  are unchanged.
+- 2026-11-27: Login hint wording (Phase 30, owner): "Lupa kata sandi atau punya akun lama? Atur kata sandi baru lewat
+  email." with every invalid-credentials error (local mode); the link still opens `/forgot-password?legacy=1`, whose
+  explanation is unchanged.
 
 ## Phase workflow
 
