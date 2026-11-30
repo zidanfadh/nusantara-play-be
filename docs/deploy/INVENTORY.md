@@ -141,7 +141,7 @@ All `NEXT_PUBLIC_*` are inlined at BUILD time: changing one needs a redeploy.
 | `docker-compose.prod.yml` | one service, `build:`, port `127.0.0.1:3000`, `env_file: .env`, healthcheck `curl /api/health`, log rotation 10m x 3; no resource limits, no read-only fs, no image tag, no database |
 | `.dockerignore` | present (excludes .env, tests, docs) |
 | `nginx/nginx.conf` | for the old host `api-nusantaraplay.kpoti.id`; TLS by certbot, 50 MB body, 60 s timeouts, `limit_req 10r/s` per `$binary_remote_addr` (= Vercel IPs), `X-XSS-Protection` (obsolete), no gzip |
-| `docs/deployment-vps.md` | Indonesian walk-through (Ubuntu 22.04, Docker, nginx, certbot, GitHub Actions); env list out of date (no JWT, SMTP, TRUST_PROXY) |
+| `docs/deployment-vps.md` | Indonesian walk-through (Ubuntu 22.04, Docker, nginx, certbot, GitHub Actions); env list out of date (no JWT, SMTP, TRUST_PROXY). Deleted in Phase 33: RUNBOOK.md replaces it (its GitHub Actions / GHCR auto-deploy was never set up) |
 | pm2 / systemd / scripts | none |
 | Health | `GET /api/health` (static `{status, message, timestamp, version}`, no DB check) and `GET /api/auth/health` |
 | Backups | none |

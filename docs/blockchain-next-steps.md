@@ -102,12 +102,13 @@ BLOCKCHAIN_CONTRACT_ADDRESS=0x_address_dari_step_1
 BLOCKCHAIN_NETWORK=polygon-amoy
 ```
 
-Jika deploy ke VPS (lihat `docs/deployment-vps.md`), tambahkan ke file env di server dan restart service:
+Jika deploy ke VPS (lihat `docs/deploy/RUNBOOK.md`), tambahkan ke file env di server (`/etc/nusantara/api.env`,
+RUNBOOK B.2) lalu jalankan ulang API dengan `scripts/deploy/deploy.sh` (RUNBOOK B.4):
 
 ```bash
-# Di server
-nano /etc/environment  # atau lokasi .env sesuai setup
-systemctl restart nusantara-play-backend
+# Di server (user deploy)
+sudo nano /etc/nusantara/api.env
+cd /opt/nusantara/app && scripts/deploy/deploy.sh
 ```
 
 **Verifikasi:** Cek log server setelah restart, harus ada:

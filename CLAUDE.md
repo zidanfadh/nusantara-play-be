@@ -564,7 +564,7 @@ Nothing is deployed yet; nobody has server, database, AWS or DNS access. When ac
 **`nusantara-play-be/docs/deploy/RUNBOOK.md`** (English, for whoever deploys: access checklist, deploy day with a check
 and a rollback per step, login cutover, optional database move, operations) and give the boss
 `nusantara-play-be/docs/deploy/RINGKASAN-UNTUK-BOS.md`. `docs/deploy/INVENTORY.md` has every pending item, migration and
-env var in tables. `docs/deployment-vps.md` (old team) is superseded.
+env var in tables. The old team's `docs/deployment-vps.md` was deleted in Phase 33 (the runbook replaces it).
 
 - **Image and stack**: `Dockerfile` (node 24 bookworm-slim, non-root `node`, production dependencies only, HEALTHCHECK;
   `docker/entrypoint.sh` commands `serve`, `migrate`, `migrate-show`, `migrate-revert`, `reconcile`, `generate-keys`),
