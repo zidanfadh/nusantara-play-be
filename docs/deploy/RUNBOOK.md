@@ -711,7 +711,7 @@ rotates them weekly.
 | 403 on refresh/logout | `FRONTEND_URLS` | Must contain `https://nusantaralegacy.org` exactly |
 | Many 429 for everyone | `NP_PROXY_SECRET` | Missing or different on Vercel vs server: everyone shares Vercel's IP |
 | Emails do not arrive | `logs api \| grep -i mail` | `APP_PUBLIC_URL` or `SMTP_*`; spam folder; SPF/DKIM |
-| 413 on upload | nginx | Body above 512 MB (the form allows 10 x 50 MB videos at most) |
+| 413 on upload | nginx | Body above 110 MB (the API's legacy limit is 100 MB per request, the form sends one file per request; Phase 33) |
 | Uploads fail with 403 from S3 | `logs api` | IAM policy, bucket "ACLs disabled" |
 
 ### E.6 Who to call

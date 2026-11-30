@@ -68,10 +68,12 @@ server {
     add_header Content-Security-Policy "default-src 'none'; frame-ancestors 'none'" always;
 
     # ---- Bodies and timeouts --------------------------------------------------------------------------
-    # The PROT form allows up to 10 files per request: videos 50 MB each (lib/prot/upload-rules.ts, Phase 26),
-    # so one request can reach 500 MB. Bodies above 1 MB are spooled to disk by nginx, not held in memory.
+    # Since Phase 32 the frontend sends one file per request and the API refuses legacy requests above
+    # UPLOAD_LEGACY_MAX_REQUEST_MB (100 MB: 2 x 50 MB videos) plus ~1 MB multipart framing; presigned uploads never
+    # pass here. 110m leaves headroom (Phase 33; was 512m for the Phase 26 form's 10 x 50 MB). Raise it together with
+    # UPLOAD_LEGACY_MAX_REQUEST_MB, never alone. Bodies above 1 MB are spooled to disk by nginx, not held in memory.
     # The Vercel rewrite gives up after 120 s, so nothing here waits longer.
-    client_max_body_size 512m;
+    client_max_body_size 110m;
     client_body_buffer_size 1m;
     client_body_timeout 120s;
     client_header_timeout 30s;
