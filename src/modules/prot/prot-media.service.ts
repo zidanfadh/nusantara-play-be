@@ -41,7 +41,11 @@ export class ProtMediaService {
   }
 
   static mayViewPrivate(viewer: MediaViewer): boolean {
-    return !!viewer && !!viewer.role && viewer.role !== UserRole.PUBLIK;
+    return (
+      !!viewer &&
+      !!viewer.role &&
+      String(viewer.role) !== String(UserRole.PUBLIK)
+    );
   }
 
   async forViewer<T extends ProtMediaShape>(

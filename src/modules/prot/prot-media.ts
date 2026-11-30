@@ -58,7 +58,9 @@ export async function mapProtMedia<
     if (!Array.isArray(list)) return list as string[];
     const mapped = await Promise.all(
       (list as unknown[]).map((v) =>
-        typeof v === 'string' ? mapper(v, field) : Promise.resolve(null),
+        typeof v === 'string'
+          ? Promise.resolve(mapper(v, field))
+          : Promise.resolve(null),
       ),
     );
     return mapped.filter((v): v is string => typeof v === 'string');
