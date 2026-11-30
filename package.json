@@ -32,7 +32,8 @@
     "db:setup": "ts-node -r tsconfig-paths/register src/scripts/db-local-setup.ts",
     "seed": "npm run db:setup",
     "auth:generate-keys": "ts-node src/modules/auth-core/scripts/generate-keys.ts",
-    "rewards:reconcile": "ts-node -r tsconfig-paths/register src/modules/rewards/scripts/reconcile.ts"
+    "rewards:reconcile": "ts-node -r tsconfig-paths/register src/modules/rewards/scripts/reconcile.ts",
+    "media:make-private": "ts-node -r tsconfig-paths/register src/modules/prot/scripts/make-media-private.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.978.0",

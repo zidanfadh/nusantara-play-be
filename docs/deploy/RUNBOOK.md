@@ -605,11 +605,37 @@ An answer from the backend (404, `Cannot POST`, no `x-vercel-error` header) mean
 `x-vercel-error` (for example `FUNCTION_PAYLOAD_TOO_LARGE`) means Vercel caps it. Repeat with 60000000 (one 50 MB video
 plus framing). The request is a harmless POST to a GET-only route. If Vercel caps below 50 MB, keep presigned mode on.
 
-**4. Optional later: migrate existing public files.** Not done in Phase 32. Existing published files stay public under
-`prot/…` (the hidden-media denylist still applies to them). A later phase could move the files of records that are NOT
-published (DRAFT, DIKURASI, DIVERIFIKASI, REVISI, uploaded before Phase 32) to `pending/`, rewrite their stored URLs to
-keys and insert `media_uploads` rows (`is_public` false), so they become private until published. Do it with a backup,
-a dry run listing every key, and an idempotent script.
+**4. Optional later: make the existing files of unpublished records private** (Phase 33 command, NOT run anywhere real
+yet). Existing published files stay public under `prot/…` (the hidden-media denylist still applies to them). The
+command `media-make-private` moves the files of records that are NOT published (DRAFT, DIKURASI, DIVERIFIKASI, REVISI)
+from `prot/<folder>/<uuid>.<ext>` to `pending/prot/<record id>/<uuid>.<ext>`, stores the key instead of the URL and
+records a `media_uploads` row (private, confirmed), so they behave like presigned uploads: owners and reviewers see them
+through presigned URLs, publishing makes them public again (same public file name), the Phase 25 REVISI route moves them
+back.
+
+What it never touches: ARSIP_NASIONAL records (re-checked under a row lock), external links, other buckets, NFT images,
+a URL whose key is not exactly `<the field's folder>/<uuid>.<ext>`, a file another PROT also references, a file that
+`media_uploads` already tracks, a file that does not exist. Every one of those is listed as `SKIP` with the reason.
+
+Preconditions: Pending item 6b applied and verified (the command refuses, exit 2, before migration
+`NormalizeProtMediaJsonb1795500000000` and while the B.4 query is not 0), the bucket policy of step 1 in place (publishing
+a moved file relies on it), a fresh backup (`scripts/deploy/backup.sh --label before-media-private`).
+
+```bash
+cd /opt/nusantara/app
+API_TAG=$(cat /var/lib/nusantara/current)
+# 1. DRY RUN: changes nothing. Read the whole list: WOULD lines = planned moves, SKIP lines = left alone (with reason).
+API_TAG=$API_TAG docker compose -f docker-compose.prod.yml run --rm api media-make-private | tee ~/media-private-dryrun.log
+# 2. Only when the list looks right:
+API_TAG=$API_TAG docker compose -f docker-compose.prod.yml run --rm api media-make-private --apply | tee ~/media-private-apply.log
+#    Every moved key is logged (MOVE prot <id> <field> <old key> -> <new key>). Exit 0 = done; 1 = some records failed
+#    (FAIL lines; those records are unchanged); simply run it again. Running it again is always safe: moved files are
+#    skipped, and a public copy whose delete failed is removed by the next run.
+# 3. Check one moved file: the old public URL answers 403/404, the record still shows its photo when its owner opens it.
+```
+Rollback: restore the `prot` and `media_uploads` tables from the backup and copy the moved objects back
+(`aws s3 cp s3://nusantara-play-storage/pending/prot/<id>/<file> s3://nusantara-play-storage/prot/<folder>/<file>` per
+MOVE line of the log). Tested only locally against MinIO (Phase 33, `test/integration/private-media-migration.int-spec.ts`).
 
 **Cleanup:** the daily 03:15 job also deletes unconfirmed uploads older than 24 h (object + `media_uploads` row) and
 spool files older than 1 h; it logs only counts (`docker compose logs api | grep "Upload cleanup"`).

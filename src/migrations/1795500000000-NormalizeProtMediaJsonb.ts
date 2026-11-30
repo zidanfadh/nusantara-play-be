@@ -30,6 +30,17 @@ export class NormalizeProtMediaJsonb1795500000000 implements MigrationInterface 
     'peralatan',
   ];
 
+  /** Verification (RUNBOOK B.4): PROT rows that still hold a string-typed media value. 0 after the migration. */
+  static readonly STRING_VALUES_SQL = `
+SELECT count(*)::int AS n FROM prot
+ WHERE jsonb_typeof("fotoKegiatan") = 'string'
+    OR jsonb_typeof("videoKegiatan") = 'string'
+    OR jsonb_typeof(dokumen_kurikulum) = 'string'
+    OR jsonb_typeof(peralatan) = 'string'
+    OR (jsonb_typeof(peralatan) = 'array' AND EXISTS (
+         SELECT 1 FROM jsonb_array_elements(peralatan) e
+          WHERE jsonb_typeof(e) = 'object' AND jsonb_typeof(e -> 'fotoAlat') = 'string'))`;
+
   /** The conversion as one PL/pgSQL block (no helper objects). Logs counts through RAISE NOTICE only. */
   static sql(): string {
     const columns = NormalizeProtMediaJsonb1795500000000.COLUMNS.map(

@@ -20,16 +20,7 @@ const COLS = [
 ];
 const decode = (v: unknown) => JsonbArrayTransformer.from(v) as unknown;
 
-/** The verification query of the runbook: must be 0 after the migration. */
-export const STRING_VALUES_SQL = `
-SELECT count(*)::int AS n FROM prot
- WHERE jsonb_typeof("fotoKegiatan") = 'string'
-    OR jsonb_typeof("videoKegiatan") = 'string'
-    OR jsonb_typeof(dokumen_kurikulum) = 'string'
-    OR jsonb_typeof(peralatan) = 'string'
-    OR (jsonb_typeof(peralatan) = 'array' AND EXISTS (
-         SELECT 1 FROM jsonb_array_elements(peralatan) e
-          WHERE jsonb_typeof(e) = 'object' AND jsonb_typeof(e -> 'fotoAlat') = 'string'))`;
+const STRING_VALUES_SQL = Migration.STRING_VALUES_SQL;
 
 describe('PROT media jsonb shape (integration, Phase 33)', () => {
   let moduleRef: TestingModule;
