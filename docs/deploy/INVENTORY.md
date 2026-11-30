@@ -27,9 +27,10 @@ variable plus a frontend redeploy, "Admin" = a manual action by an admin_kpoti a
 | 14 | 29 | `login_locked` 429, `reason` on token errors | – | – | – | – | C | 5 wrong logins for a test email → 429 with `Retry-After` |
 | new | 31 | Client IP from Vercel, health with DB | – | `NP_PROXY_SECRET` (server AND Vercel) | `NP_PROXY_SECRET` (server-only on Vercel) | – | E + V1 | `GET /api/health` → `{"status":"ok","db":"ok"}`; throttle per visitor |
 | new | 32 | `media_uploads`, presign/confirm routes, private-until-published, legacy uploads on disk with lower limits | yes (1795400000000) | `UPLOAD_MODE` (default legacy), optional `UPLOAD_*`; the image sets `UPLOAD_SPOOL_DIR` | `NEXT_PUBLIC_UPLOAD_MODE` (default legacy) | AWS console: bucket policy, CORS, IAM (RUNBOOK D.2) | M5 + C, later U | Legacy upload of a photo works; `POST /api/uploads/presign` → 401 (404 with `uploads_disabled` while legacy) |
+| new | 33 | PROT media stored as JSON strings in jsonb converted to real arrays (data migration); new writes are real arrays; generic `/api/upload/*` routes removed; PROT media index deletes only the record's own files | yes (1795500000000, changes rows: backup first) | – | – | – | M6 + C | RUNBOOK B.4 query → 0; `POST /api/upload/image` → 404 |
 | later | 29 | Switch the frontend login | – | – | `NEXT_PUBLIC_AUTH_MODE=local` | – | L (separate day) | Runbook part C |
 
-Steps: M = migrations (all five in one `migration:run`, before the new code starts), E = server env file, C = the new
+Steps: M = migrations (all six in one `migration:run`, before the new code starts), E = server env file, C = the new
 code itself, D = data fix, A = admin action, V = Vercel flags, L = login cutover, U = the upload switch (RUNBOOK D.2,
 its own day after B).
 
@@ -47,9 +48,10 @@ NOT a production dump). **The production schema is NOT known**: no dump exists, 
 | 3 | `1795200000000-CreateEmailAuthTokens` | 09 | yes (2 new tables) | drops both | yes, Phase 09 and Phase 31 |
 | 4 | `1795300000000-CreateRewardsLedger` | 15 | yes (4 tables, function, 2 triggers, index) | drops all of them | not recorded in the Phase 15 report; tested in the Phase 31 rehearsal |
 | 5 | `1795400000000-CreateMediaUploads` | 32 | yes (1 table `media_uploads`, 4 indexes, text + CHECK, FK to `users`) | drops the table | yes, Phase 32 (revert/run/revert/run on the dev DB; migrated = synchronized schema) |
+| 6 | `1795500000000-NormalizeProtMediaJsonb` | 33 | no schema change; a DATA migration: PROT media values stored as a JSON string become the array/object they hold (only those rows; same decoded value; unparseable strings left alone; idempotent) | documented no-op (readers accept both shapes; the way back is the pre-deploy backup) | yes, Phase 33 (dev DB with seeded rows of both shapes: revert/run/revert/run, counts and a row-by-row comparison; integration test `test/integration/prot-media-jsonb.int-spec.ts`) |
 
 Requirements: `uuid_generate_v4()` (extension `uuid-ossp`; already used by older tables, and Supabase has it in
-schema `extensions`, which is on the search path there). All four use `IF NOT EXISTS`, so running one twice is a no-op.
+schema `extensions`, which is on the search path there). Migrations 1 to 5 use `IF NOT EXISTS` and migration 6 converts only string-typed values, so running any of them twice is a no-op.
 
 How the runbook detects the real schema before migrating (`scripts/deploy/migrate-check.sh`, read-only, one
 `psql` session with `default_transaction_read_only=on`):

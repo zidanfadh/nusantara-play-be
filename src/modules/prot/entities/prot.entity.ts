@@ -4,24 +4,11 @@ import {
   PrimaryGeneratedColumn,
   CreateDateColumn,
   UpdateDateColumn,
-  ValueTransformer,
   ManyToOne,
   JoinColumn,
 } from 'typeorm';
 import { User } from '../../users/entities/user.entity';
-
-const JsonArrayTransformer: ValueTransformer = {
-  to(value: any): any {
-    return JSON.stringify(value);
-  },
-  from(value: any): any {
-    if (value === null || value === undefined) {
-      return null;
-    }
-    // Handle both string and already parsed JSON
-    return typeof value === 'string' ? JSON.parse(value) : value;
-  },
-};
+import { JsonbArrayTransformer } from './jsonb-array.transformer';
 
 export enum PROTJenis {
   PERMAINAN_RAKYAT = 'PERMAINAN_RAKYAT',
@@ -101,21 +88,21 @@ export class PROT {
   @Column({
     type: 'jsonb',
     nullable: true,
-    transformer: JsonArrayTransformer,
+    transformer: JsonbArrayTransformer,
   })
   peralatan: Peralatan[];
 
   @Column({
     type: 'jsonb',
     nullable: true,
-    transformer: JsonArrayTransformer,
+    transformer: JsonbArrayTransformer,
   })
   fotoKegiatan: string[];
 
   @Column({
     type: 'jsonb',
     nullable: true,
-    transformer: JsonArrayTransformer,
+    transformer: JsonbArrayTransformer,
   })
   videoKegiatan: string[];
 
@@ -123,7 +110,7 @@ export class PROT {
     name: 'dokumen_kurikulum',
     type: 'jsonb',
     nullable: true,
-    transformer: JsonArrayTransformer,
+    transformer: JsonbArrayTransformer,
   })
   dokumenKurikulum: string[];
 

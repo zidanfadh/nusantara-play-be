@@ -616,8 +616,9 @@ env var in tables. `docs/deployment-vps.md` (old team) is superseded.
 Nobody has access to the production backend server yet. Frontend changes reach production through Vercel and are not
 listed here unless they wait for the backend. **Do them in this order, following `docs/deploy/RUNBOOK.md`** (section in
 brackets); `docs/deploy/INVENTORY.md` section 1 has the same list as a table with the verification of each item.
-`deploy.sh` runs the migrations (steps 3 to 6a) before the new code starts; every one only adds objects
-(`IF NOT EXISTS`), the old code ignores them, every `down()` was tested (Phase 31 rehearsal).
+`deploy.sh` runs the migrations (steps 3 to 6b) before the new code starts; 3 to 6a only add objects
+(`IF NOT EXISTS`), 6b only rewrites string-encoded media values into the same data as real arrays; the old code reads
+both, every `down()` was tested (Phase 31 rehearsal, 6a and 6b in Phases 32 and 33).
 
 1. **Read-only inspection and a full database backup** before anything else [A.4, B.2 step 6]. `migrate-check.sh` must
    show the `migrations` table ending at `EnableRlsOnPublicTables1776051967117` (the baseline); exit 2 = stop and compare.
@@ -637,6 +638,11 @@ brackets); `docs/deploy/INVENTORY.md` section 1 has the same list as a table wit
    two triggers. Needs `uuid_generate_v4()` (checked by `migrate-check.sh`).
 6a. Migration `1795400000000-CreateMediaUploads` (Phase 32): table `media_uploads` (direct uploads; unused while
    `UPLOAD_MODE=legacy`).
+6b. Migration `1795500000000-NormalizeProtMediaJsonb` (Phase 33), the only DATA migration: PROT media stored as a JSON
+   string inside the jsonb columns (`fotoKegiatan`, `videoKegiatan`, `dokumen_kurikulum`, `peralatan` and its `fotoAlat`)
+   become the real array they hold; correct rows untouched, idempotent, `down()` a documented no-op (the app reads both
+   shapes). **Needs the pre-deploy backup** (`deploy.sh` takes it; never `--skip-backup` here). Verify: the count query in
+   [B.4] (string-typed values) = 0.
 7. **The new code** [B.4] (one release, `deploy.sh`; `npm ci` in the image adds cookie-parser): Phase 06 fixes (B1
    media ownership and audit, B7 `catatan`, B4/B5 race-safe stock and queue claims, P1 public user shape, P2 no personal
    data in logs, P3 per-user throttling, P4 `avatar_url` rule); Phase 07 to 09 self-hosted auth, cookies, CSRF, lockout,

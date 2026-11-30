@@ -240,10 +240,33 @@ scripts/deploy/deploy.sh --dry-run          # prints every step; runs only the r
 scripts/deploy/deploy.sh                    # the real thing (5 to 10 minutes, mostly the image build)
 ```
 
-Read the `migrate-check` part of the output: on the production baseline it lists **4 pending migrations**, in this
+Read the `migrate-check` part of the output: on the production baseline it lists **6 pending migrations**, in this
 order: `AddCatatanKuratorToVerifikasiQueue1795000000000`, `CreateSelfHostedAuthTables1795100000000`,
-`CreateEmailAuthTokens1795200000000`, `CreateRewardsLedger1795300000000`. Anything else → it stops by itself (exit 2) or
-you stop (Ctrl+C before the migrations) and ask.
+`CreateEmailAuthTokens1795200000000`, `CreateRewardsLedger1795300000000`, `CreateMediaUploads1795400000000` (Phase 32),
+`NormalizeProtMediaJsonb1795500000000` (Phase 33). Anything else → it stops by itself (exit 2) or you stop (Ctrl+C
+before the migrations) and ask.
+
+`NormalizeProtMediaJsonb1795500000000` is the only one that CHANGES existing rows (Pending item 6b): PROT media that the
+old code stored as a JSON string inside the jsonb columns become the real array they hold (same data; the app reads
+both shapes; correct rows are not touched; running it twice changes nothing; its `down()` does nothing on purpose).
+**It needs the pre-deploy backup**: `deploy.sh` takes one before any migration (the `backup` step must say OK and name
+the file; never pass `--skip-backup` on this deploy). Before the deploy, optionally note the count of string values with
+the query below (read-only); after the deploy it must be 0:
+
+```sql
+-- PROT media values still stored as a JSON string (Phase 33). After the deploy: 0.
+SELECT count(*) FROM prot
+ WHERE jsonb_typeof("fotoKegiatan") = 'string'
+    OR jsonb_typeof("videoKegiatan") = 'string'
+    OR jsonb_typeof(dokumen_kurikulum) = 'string'
+    OR jsonb_typeof(peralatan) = 'string'
+    OR (jsonb_typeof(peralatan) = 'array' AND EXISTS (
+         SELECT 1 FROM jsonb_array_elements(peralatan) e
+          WHERE jsonb_typeof(e) = 'object' AND jsonb_typeof(e -> 'fotoAlat') = 'string'));
+```
+A value that is not valid JSON at all is left as it is and still counts here; if the result is not 0, list those rows
+(`SELECT id, nama FROM prot WHERE ...` with the same condition) and ask a developer; the app keeps working (such a
+value is shown as no media).
 
 The last line must be `DEPLOYED nusantara-api:<tag>`. Then:
 
