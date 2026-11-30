@@ -28,6 +28,8 @@ services:
       NODE_ENV: production
       PORT: '3000'
       NODE_OPTIONS: --max-old-space-size=1024
+      # Phase 32: legacy multipart uploads are spooled to this disk volume, not to memory or the RAM tmpfs.
+      UPLOAD_SPOOL_DIR: /var/spool/nusantara-uploads
     ports:
       # Loopback only: nginx on the host is the only way in. With this setup the peer the API sees is the
       # Docker bridge gateway, so the env file needs TRUST_PROXY=loopback, uniquelocal (Pending item 2).
@@ -35,6 +37,8 @@ services:
     read_only: true
     tmpfs:
       - /tmp:size=64m,mode=1777
+    volumes:
+      - api-upload-spool:/var/spool/nusantara-uploads
     security_opt:
       - no-new-privileges:true
     cap_drop:
@@ -112,3 +116,6 @@ networks:
 volumes:
   pgdata:
     name: ${PGDATA_VOLUME:-nusantara-pgdata}
+  # Phase 32: spool of legacy multipart uploads (temporary files, removed after each request).
+  api-upload-spool:
+    name: nusantara-api-upload-spool

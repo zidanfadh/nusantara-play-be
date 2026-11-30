@@ -9,6 +9,7 @@ import {
   Body,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { LegacyUploadGuard, legacyMulterOptions } from './legacy-upload';
 import { StorageService } from './storage.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
@@ -21,7 +22,10 @@ export class UploadController {
   constructor(private readonly storageService: StorageService) {}
 
   @Post('image')
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(
+    LegacyUploadGuard('image'),
+    FileInterceptor('file', legacyMulterOptions('image')),
+  )
   async uploadImage(@UploadedFile() file: Express.Multer.File) {
     if (!file) {
       throw new BadRequestException('No file provided');
@@ -35,7 +39,10 @@ export class UploadController {
   }
 
   @Post('avatar')
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(
+    LegacyUploadGuard('avatar'),
+    FileInterceptor('file', legacyMulterOptions('avatar')),
+  )
   async uploadAvatar(@UploadedFile() file: Express.Multer.File) {
     if (!file) {
       throw new BadRequestException('No file provided');
@@ -50,7 +57,10 @@ export class UploadController {
 
   @Post('document')
   @Roles(UserRole.KURATOR_DAERAH, UserRole.PAKAR, UserRole.ADMIN_KPOTI)
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(
+    LegacyUploadGuard('document'),
+    FileInterceptor('file', legacyMulterOptions('document')),
+  )
   async uploadDocument(@UploadedFile() file: Express.Multer.File) {
     if (!file) {
       throw new BadRequestException('No file provided');
@@ -65,7 +75,10 @@ export class UploadController {
 
   @Post('video')
   @Roles(UserRole.KURATOR_DAERAH, UserRole.ADMIN_KPOTI)
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(
+    LegacyUploadGuard('video'),
+    FileInterceptor('file', legacyMulterOptions('video')),
+  )
   async uploadVideo(@UploadedFile() file: Express.Multer.File) {
     if (!file) {
       throw new BadRequestException('No file provided');

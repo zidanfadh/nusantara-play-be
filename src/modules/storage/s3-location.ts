@@ -52,6 +52,11 @@ export function s3ClientConfig(
     credentials,
     ...(location.endpoint ? { endpoint: location.endpoint } : {}),
     forcePathStyle: location.forcePathStyle,
+    // Phase 32 (measured): with the SDK default (WHEN_SUPPORTED) a streamed PutObject buffers the whole body to
+    // compute its CRC (271 MB RSS for a 300 MB file); WHEN_REQUIRED keeps streaming (68 MB). SigV4 still signs every
+    // request; operations that REQUIRE a checksum still get one.
+    requestChecksumCalculation: 'WHEN_REQUIRED',
+    responseChecksumValidation: 'WHEN_REQUIRED',
   };
 }
 

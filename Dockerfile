@@ -44,6 +44,9 @@ COPY --from=deps --chown=root:root /app/node_modules ./node_modules
 COPY --from=build --chown=root:root /app/dist ./dist
 COPY --chown=root:root docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod 0755 /usr/local/bin/entrypoint.sh
+# Phase 32: legacy multipart uploads are spooled here (a disk-backed volume in docker-compose.prod.yml, because the
+# root filesystem is read-only and /tmp is a small RAM tmpfs). Owned by "node" so the new volume inherits it.
+RUN mkdir -p /var/spool/nusantara-uploads && chown node:node /var/spool/nusantara-uploads
 
 USER node
 EXPOSE 3000

@@ -15,6 +15,18 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
+import {
+  LegacyUploadGuard,
+  legacyMulterOptions,
+  type LegacyKind,
+} from '../storage/legacy-upload';
+
+/** Phase 32: disk spooling, per-field types and sizes, at most 100 MB / 2 videos per request. */
+const legacyFiles = (kind: LegacyKind) =>
+  [
+    LegacyUploadGuard(kind),
+    FilesInterceptor('files', 10, legacyMulterOptions(kind)),
+  ] as const;
 import { PROTService } from './prot.service';
 import { CreatePROTDto } from './dto/create-prot.dto';
 import { UpdatePROTDto } from './dto/update-prot.dto';
@@ -106,7 +118,7 @@ export class PROTController {
 
   @Post(':id/foto-kegiatan')
   @Roles(UserRole.KURATOR_DAERAH, UserRole.ADMIN_KPOTI)
-  @UseInterceptors(FilesInterceptor('files', 10), AuditInterceptor)
+  @UseInterceptors(...legacyFiles('fotoKegiatan'), AuditInterceptor)
   async addFotoKegiatan(
     @Param('id') id: string,
     @UploadedFiles() files: Express.Multer.File[],
@@ -123,7 +135,7 @@ export class PROTController {
 
   @Post(':id/video-kegiatan')
   @Roles(UserRole.KURATOR_DAERAH, UserRole.ADMIN_KPOTI)
-  @UseInterceptors(FilesInterceptor('files', 10), AuditInterceptor)
+  @UseInterceptors(...legacyFiles('videoKegiatan'), AuditInterceptor)
   async addVideoKegiatan(
     @Param('id') id: string,
     @UploadedFiles() files: Express.Multer.File[],
@@ -168,7 +180,7 @@ export class PROTController {
 
   @Post(':id/dokumen-kurikulum')
   @Roles(UserRole.KURATOR_DAERAH, UserRole.ADMIN_KPOTI)
-  @UseInterceptors(FilesInterceptor('files', 10), AuditInterceptor)
+  @UseInterceptors(...legacyFiles('dokumenKurikulum'), AuditInterceptor)
   async addDokumenKurikulum(
     @Param('id') id: string,
     @UploadedFiles() files: Express.Multer.File[],
@@ -199,7 +211,7 @@ export class PROTController {
 
   @Post(':id/peralatan/:peralatanIndex/foto-alat')
   @Roles(UserRole.KURATOR_DAERAH, UserRole.ADMIN_KPOTI)
-  @UseInterceptors(FilesInterceptor('files', 10), AuditInterceptor)
+  @UseInterceptors(...legacyFiles('fotoAlat'), AuditInterceptor)
   async addFotoAlat(
     @Param('id') id: string,
     @Param('peralatanIndex', ParseIntPipe) peralatanIndex: number,

@@ -11,6 +11,7 @@ import {
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { createPresignedPost } from '@aws-sdk/s3-presigned-post';
 import { randomUUID } from 'crypto';
+import { createReadStream } from 'fs';
 import {
   isObjectKey,
   keyFromUrl,
@@ -67,10 +68,13 @@ export class StorageService {
     const key = `${folder}/${fileName}`;
 
     // Upload to S3
+    // Phase 32: legacy multipart files are spooled to disk (legacy-upload.ts) and streamed from there, so the API
+    // never holds a whole file in memory; a buffer (memory storage, tests) still works.
     const command = new PutObjectCommand({
       Bucket: this.bucketName,
       Key: key,
-      Body: file.buffer,
+      Body: file.path ? createReadStream(file.path) : file.buffer,
+      ContentLength: file.size,
       ContentType: file.mimetype,
       ACL: 'public-read', // All uploads are public
     });

@@ -16,6 +16,10 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import {
+  LegacyUploadGuard,
+  legacyMulterOptions,
+} from '../storage/legacy-upload';
 import { Public } from '../../common/decorators/public.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -59,7 +63,11 @@ export class NftsController {
 
   @Post('upload/image')
   @Roles(UserRole.ADMIN_KPOTI)
-  @UseInterceptors(FileInterceptor('file'), AuditInterceptor)
+  @UseInterceptors(
+    LegacyUploadGuard('nftImage'),
+    FileInterceptor('file', legacyMulterOptions('nftImage')),
+    AuditInterceptor,
+  )
   uploadImage(@UploadedFile() file: Express.Multer.File) {
     if (!file) {
       throw new BadRequestException('No file provided');

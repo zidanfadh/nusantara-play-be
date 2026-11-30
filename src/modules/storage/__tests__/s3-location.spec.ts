@@ -32,6 +32,8 @@ describe('s3-location', () => {
       region: 'ap-southeast-2',
       credentials: { accessKeyId: 'a', secretAccessKey: 'b' },
       forcePathStyle: false,
+      requestChecksumCalculation: 'WHEN_REQUIRED',
+      responseChecksumValidation: 'WHEN_REQUIRED',
     });
   });
 
