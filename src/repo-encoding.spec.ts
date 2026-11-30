@@ -3,7 +3,7 @@
  * Files: what git tracks (so node_modules, dist and other generated output never count) with the extensions
  * ts, tsx, js, mjs, css, json, md. Also refuses double-encoded text (UTF-8 read as cp1252 and saved again, e.g. an e-acute or a curly quote
  * turned into two or three odd characters), which is what a cp1252 file
- * turns into after a wrong conversion. The same test lives in nusantara-play-fe (tests/repo/utf8.test.ts).
+ * turns into after a wrong conversion. Since Phase 33 also refuses a UTF-8 byte order mark at the start of a file. The same test lives in nusantara-play-fe (tests/repo/utf8.test.ts).
  */
 import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -60,10 +60,15 @@ describe('source files are valid UTF-8 (Phase 31)', () => {
   it('every file decodes as UTF-8 and has no double-encoded text', () => {
     const invalid: string[] = [];
     const mojibake: string[] = [];
+    const bom: string[] = [];
     for (const file of files) {
       let text: string;
+      const bytes = readFileSync(join(root, file));
+      // Phase 33: TextDecoder drops a leading byte order mark silently, so look at the bytes.
+      if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf)
+        bom.push(file);
       try {
-        text = decoder.decode(readFileSync(join(root, file)));
+        text = decoder.decode(bytes);
       } catch {
         invalid.push(file);
         continue;
@@ -72,6 +77,7 @@ describe('source files are valid UTF-8 (Phase 31)', () => {
     }
     expect(invalid).toEqual([]); // not valid UTF-8: save the file as UTF-8
     expect(mojibake).toEqual([]); // double-encoded characters (UTF-8 read as cp1252)
+    expect(bom).toEqual([]); // starts with a UTF-8 byte order mark: save as UTF-8 without BOM
   });
 
   it('the decoder really rejects a cp1252 byte (the Phase 30 incident)', () => {

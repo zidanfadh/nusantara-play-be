@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Phase 25 admin corrections of PROT in any status, full AppModule against the local test database.
  * StorageService.deleteFile is spied on (no S3 call ever leaves the test).
  */
