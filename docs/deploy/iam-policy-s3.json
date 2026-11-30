@@ -2,17 +2,30 @@
   "Version": "2012-10-17",
   "Statement": [
     {
-      "Sid": "NusantaraApiObjectsOnly",
+      "Sid": "NusantaraApiObjects",
       "Effect": "Allow",
       "Action": [
         "s3:PutObject",
-        "s3:PutObjectAcl",
-        "s3:DeleteObject"
+        "s3:GetObject",
+        "s3:DeleteObject",
+        "s3:PutObjectAcl"
       ],
-      "Resource": "arn:aws:s3:::nusantara-play-storage/*"
+      "Resource": [
+        "arn:aws:s3:::nusantara-play-storage/pending/*",
+        "arn:aws:s3:::nusantara-play-storage/prot/*",
+        "arn:aws:s3:::nusantara-play-storage/images/*",
+        "arn:aws:s3:::nusantara-play-storage/documents/*",
+        "arn:aws:s3:::nusantara-play-storage/videos/*"
+      ]
     },
     {
-      "Sid": "UploadsMustBePublicReadOrPrivate",
+      "Sid": "HeadOfMissingObjectsAnswers404",
+      "Effect": "Allow",
+      "Action": "s3:ListBucket",
+      "Resource": "arn:aws:s3:::nusantara-play-storage"
+    },
+    {
+      "Sid": "AclOnlyPublicReadOrPrivate",
       "Effect": "Deny",
       "Action": [
         "s3:PutObject",
@@ -25,6 +38,20 @@
             "public-read",
             "private"
           ]
+        }
+      }
+    },
+    {
+      "Sid": "NothingPublicUnderPending",
+      "Effect": "Deny",
+      "Action": [
+        "s3:PutObject",
+        "s3:PutObjectAcl"
+      ],
+      "Resource": "arn:aws:s3:::nusantara-play-storage/pending/*",
+      "Condition": {
+        "StringEquals": {
+          "s3:x-amz-acl": "public-read"
         }
       }
     }

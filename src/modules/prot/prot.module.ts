@@ -7,6 +7,7 @@ import { VerifikasiService } from './verifikasi.service';
 import { AdminProtController } from './admin-prot.controller';
 import { ProtAdminService } from './prot-admin.service';
 import { ProtMediaService } from './prot-media.service';
+import { ProtMediaVisibilityService } from './prot-media-visibility.service';
 import { MediaUpload } from '../storage/entities/media-upload.entity';
 import { PROT } from './entities/prot.entity';
 import { Verifikasi } from './entities/verifikasi.entity';
@@ -39,6 +40,7 @@ import { BlockchainModule } from '../blockchain/blockchain.module';
     VerifikasiService,
     ProtAdminService,
     ProtMediaService,
+    ProtMediaVisibilityService,
   ],
   exports: [PROTService, VerifikasiService, ProtMediaService],
 })

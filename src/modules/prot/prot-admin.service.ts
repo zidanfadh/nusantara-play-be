@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   Logger,
   NotFoundException,
@@ -8,6 +9,9 @@ import { DataSource, EntityManager } from 'typeorm';
 import { PROT, PROTStatus } from './entities/prot.entity';
 import { AuditLog } from '../audit/entities/audit-log.entity';
 import { StorageService } from '../storage/storage.service';
+import { ProtMediaVisibilityService } from './prot-media-visibility.service';
+import { isPendingKeyOf } from './prot-media';
+import { pendingPrefixOf } from '../storage/upload-rules';
 import type { User } from '../users/entities/user.entity';
 import type {
   AdminMediaField,
@@ -137,6 +141,7 @@ export class ProtAdminService {
   constructor(
     private readonly dataSource: DataSource,
     private readonly storageService: StorageService,
+    private readonly visibility: ProtMediaVisibilityService,
   ) {}
 
   /** One audit_logs row, in the caller's transaction. */
@@ -170,7 +175,17 @@ export class ProtAdminService {
     admin: ActingAdmin,
     dto: AdminRemoveMediaDto,
   ): Promise<AdminMediaRemovalResult> {
-    const { field, url, peralatanIndex, reason } = dto;
+    const { field, peralatanIndex, reason } = dto;
+    // Phase 32: a private file is stored as its key; the admin copies its (presigned) view URL from the API.
+    const urlKey = this.storageService.keyOf?.(dto.url) ?? null;
+    const url =
+      urlKey && urlKey.startsWith(pendingPrefixOf('prot', protId))
+        ? urlKey
+        : dto.url;
+    const ownObject =
+      isOwnProtUpload(url) ||
+      isPendingKeyOf(protId, url) ||
+      Boolean(urlKey?.startsWith('prot/'));
     const outcome = await this.dataSource.transaction(async (manager) => {
       const prot = await this.lockProt(manager, protId);
       const removedCount = removeUrlFromRecord(
@@ -183,7 +198,7 @@ export class ProtAdminService {
       const deleteObject =
         removedCount > 0 &&
         STORED_FIELDS.has(field) &&
-        isOwnProtUpload(url) &&
+        ownObject &&
         !recordReferencesUrl(prot, url);
       await this.writeAudit(manager, {
         user_id: admin.id,
@@ -236,28 +251,80 @@ export class ProtAdminService {
     admin: ActingAdmin,
     dto: AdminMoveToRevisiDto,
   ): Promise<AdminMoveToRevisiResult> {
-    return this.dataSource.transaction(async (manager) => {
-      const prot = await this.lockProt(manager, protId);
-      const from = prot.status;
-      if (from === PROTStatus.REVISI) {
-        return { protId, from, status: from, changed: false };
-      }
-      if (!MOVABLE_TO_REVISI.includes(from)) {
-        throw new BadRequestException(
-          `PROT dengan status ${from} tidak bisa dikembalikan ke REVISI oleh admin`,
-        );
-      }
-      await manager
-        .getRepository(PROT)
-        .update({ id: protId }, { status: PROTStatus.REVISI });
-      await this.writeAudit(manager, {
-        user_id: admin.id,
-        action: AUDIT_ADMIN_MOVE_TO_REVISI,
-        entity_type: 'prot',
-        entity_id: protId,
-        changes: { from, to: PROTStatus.REVISI, reason: dto.reason },
+    // Phase 32: a PUBLISHED record's direct uploads go back to the private prefix. Copies first (nothing changes when
+    // one fails), the status and the stored keys switch in the transaction, the public copies go after the commit.
+    const before = await this.dataSource
+      .getRepository(PROT)
+      .findOne({ where: { id: protId } });
+    if (!before) throw new NotFoundException('PROT tidak ditemukan');
+    if (before.status === PROTStatus.REVISI) {
+      // Idempotent repeat; also retries any public copy a previous run could not delete.
+      await this.visibility.sweepPublicCopies(protId);
+      return {
+        protId,
+        from: before.status,
+        status: before.status,
+        changed: false,
+      };
+    }
+    const plan =
+      before.status === PROTStatus.ARSIP_NASIONAL
+        ? await this.visibility.prepare(before, 'private')
+        : null;
+
+    let result: AdminMoveToRevisiResult;
+    try {
+      result = await this.dataSource.transaction(async (manager) => {
+        const prot = await this.lockProt(manager, protId);
+        const from = prot.status;
+        if (from === PROTStatus.REVISI) {
+          return { protId, from, status: from, changed: false };
+        }
+        if (!MOVABLE_TO_REVISI.includes(from)) {
+          throw new BadRequestException(
+            `PROT dengan status ${from} tidak bisa dikembalikan ke REVISI oleh admin`,
+          );
+        }
+        if (plan && plan.moves.length > 0) {
+          if (from !== before.status) {
+            throw new ConflictException(
+              'Status PROT berubah selama proses; silakan coba lagi',
+            );
+          }
+          prot.status = PROTStatus.REVISI;
+          await this.visibility.apply(manager, prot, plan);
+          await manager.getRepository(PROT).save(prot);
+        } else {
+          await manager
+            .getRepository(PROT)
+            .update({ id: protId }, { status: PROTStatus.REVISI });
+        }
+        await this.writeAudit(manager, {
+          user_id: admin.id,
+          action: AUDIT_ADMIN_MOVE_TO_REVISI,
+          entity_type: 'prot',
+          entity_id: protId,
+          changes: {
+            from,
+            to: PROTStatus.REVISI,
+            reason: dto.reason,
+            ...(plan && plan.moves.length > 0
+              ? { mediaMadePrivate: plan.moves.length }
+              : {}),
+          },
+        });
+        return { protId, from, status: PROTStatus.REVISI, changed: true };
       });
-      return { protId, from, status: PROTStatus.REVISI, changed: true };
-    });
+    } catch (error) {
+      if (plan) await this.visibility.abort(plan);
+      throw error;
+    }
+    if (plan && result.changed) {
+      const leftovers = await this.visibility.finish(plan);
+      if (leftovers > 0) await this.visibility.sweepPublicCopies(protId);
+    } else if (plan) {
+      await this.visibility.abort(plan);
+    }
+    return result;
   }
 }

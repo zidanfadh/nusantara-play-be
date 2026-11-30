@@ -12,6 +12,7 @@ import {
   removeUrlFromRecord,
 } from './prot-admin.service';
 import { ADMIN_MEDIA_FIELDS } from './dto/admin-prot.dto';
+import type { ProtMediaVisibilityService } from './prot-media-visibility.service';
 
 const S3 = 'https://nusantara-play-storage.s3.ap-southeast-2.amazonaws.com';
 const PDF = `${S3}/prot/dokumen-kurikulum/aaaa.pdf`;
@@ -53,7 +54,23 @@ describe('ProtAdminService (Phase 25)', () => {
   };
   const dataSource = {
     transaction: jest.fn((fn: (m: typeof manager) => unknown) => fn(manager)),
+    getRepository: jest.fn(() => protRepo),
   } as unknown as DataSource;
+  // Phase 32: no direct uploads in these fixtures (legacy URLs only), so no media moves.
+  const visibility = {
+    prepare: jest.fn((p: PROT) =>
+      Promise.resolve({
+        protId: p.id,
+        target: 'private',
+        moves: [],
+        copied: [],
+      }),
+    ),
+    apply: jest.fn(),
+    finish: jest.fn(() => Promise.resolve(0)),
+    abort: jest.fn(() => Promise.resolve()),
+    sweepPublicCopies: jest.fn(() => Promise.resolve(0)),
+  };
   const storage = { deleteFile: jest.fn(() => Promise.resolve()) };
   let service: ProtAdminService;
 
@@ -63,6 +80,7 @@ describe('ProtAdminService (Phase 25)', () => {
     service = new ProtAdminService(
       dataSource,
       storage as unknown as StorageService,
+      visibility as unknown as ProtMediaVisibilityService,
     );
   });
 

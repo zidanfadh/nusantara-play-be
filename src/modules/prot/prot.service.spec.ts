@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { PROTService } from './prot.service';
+import { ProtMediaVisibilityService } from './prot-media-visibility.service';
 import {
   PROT,
   PROTStatus,
@@ -25,12 +26,36 @@ describe('PROTService', () => {
   let protRepository: Repository<PROT>;
   let queueRepository: Repository<VerifikasiQueue>;
 
-  const mockProtRepository = {
+  const mockProtRepository: Record<string, unknown> & {
+    create: jest.Mock;
+    save: jest.Mock;
+    findOne: jest.Mock;
+    find: jest.Mock;
+    createQueryBuilder: jest.Mock;
+  } = {
     create: jest.fn(),
     save: jest.fn(),
     findOne: jest.fn(),
     find: jest.fn(),
     createQueryBuilder: jest.fn(),
+  };
+  // Phase 32: publish runs in a transaction (same repository mock inside).
+  mockProtRepository.manager = {
+    transaction: (fn: (m: unknown) => unknown) =>
+      fn({ getRepository: () => mockProtRepository }),
+  };
+  const mockVisibility = {
+    prepare: jest.fn((prot: { id: string }) =>
+      Promise.resolve({
+        protId: prot.id,
+        target: 'public',
+        moves: [],
+        copied: [],
+      }),
+    ),
+    apply: jest.fn((_m: unknown, prot: unknown) => Promise.resolve(prot)),
+    finish: jest.fn(() => Promise.resolve(0)),
+    abort: jest.fn(() => Promise.resolve()),
   };
 
   const mockQueueRepository = {
@@ -78,6 +103,10 @@ describe('PROTService', () => {
         {
           provide: getRepositoryToken(AuditLog),
           useValue: mockAuditRepository,
+        },
+        {
+          provide: ProtMediaVisibilityService,
+          useValue: mockVisibility,
         },
       ],
     }).compile();

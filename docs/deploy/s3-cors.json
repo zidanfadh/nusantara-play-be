@@ -1,0 +1,9 @@
+[
+  {
+    "AllowedOrigins": ["https://nusantaralegacy.org"],
+    "AllowedMethods": ["POST", "PUT", "GET", "HEAD"],
+    "AllowedHeaders": ["*"],
+    "ExposeHeaders": ["ETag", "Location"],
+    "MaxAgeSeconds": 3000
+  }
+]

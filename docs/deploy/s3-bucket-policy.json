@@ -1,0 +1,15 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "PublicReadPublishedMediaOnly",
+      "Effect": "Allow",
+      "Principal": "*",
+      "Action": "s3:GetObject",
+      "Resource": [
+        "arn:aws:s3:::nusantara-play-storage/prot/*",
+        "arn:aws:s3:::nusantara-play-storage/images/*"
+      ]
+    }
+  ]
+}

@@ -23,6 +23,7 @@ import { User, UserRole } from '../users/entities/user.entity';
 import { AuditLog } from '../audit/entities/audit-log.entity';
 import { AUDIT_SELF_REVIEW_OVERRIDE, checkSelfReview } from './self-review';
 import { normalizeIncomingBody, protMediaValues } from './prot-media';
+import { ProtMediaVisibilityService } from './prot-media-visibility.service';
 import { isObjectKey } from '../storage/s3-location';
 
 /** The fields of the acting user that the edit rules need. */
@@ -67,6 +68,7 @@ export class PROTService {
     private storageService: StorageService,
     @InjectRepository(AuditLog)
     private auditRepository: Repository<AuditLog>,
+    private visibility: ProtMediaVisibilityService,
   ) {}
 
   async create(createPROTDto: CreatePROTDto, user: User): Promise<PROT> {
@@ -727,12 +729,33 @@ export class PROTService {
       );
     }
 
-    // Update status
-    prot.status = PROTStatus.ARSIP_NASIONAL;
-    prot.published_by = adminId;
-    prot.published_at = new Date();
-
-    return this.protRepository.save(prot);
+    // Phase 32: the private uploads move to the public prefix (copies first, nothing changes on failure), the status
+    // and the stored values switch in one row-locked transaction, the private copies go after the commit.
+    const plan = await this.visibility.prepare(prot, 'public');
+    let saved: PROT;
+    try {
+      saved = await this.protRepository.manager.transaction(async (manager) => {
+        const locked = await manager.getRepository(PROT).findOne({
+          where: { id: protId },
+          lock: { mode: 'pessimistic_write' },
+        });
+        if (!locked || locked.status !== PROTStatus.DIVERIFIKASI) {
+          throw new BadRequestException(
+            `PROT dengan status ${locked?.status ?? 'unknown'} tidak bisa dipublish. Harus DIVERIFIKASI dulu.`,
+          );
+        }
+        locked.status = PROTStatus.ARSIP_NASIONAL;
+        locked.published_by = adminId;
+        locked.published_at = new Date();
+        await this.visibility.apply(manager, locked, plan);
+        return manager.getRepository(PROT).save(locked);
+      });
+    } catch (error) {
+      await this.visibility.abort(plan);
+      throw error;
+    }
+    await this.visibility.finish(plan);
+    return saved;
   }
 
   private async validateDaerahKode(dto: CreatePROTDto): Promise<void> {
