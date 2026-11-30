@@ -699,6 +699,9 @@ Small known problems that a later phase should fix. Do not fix them in passing.
   section `100dvh - 4rem`); fixed only for short viewports. (The 2d-tier HUD over the Aceh flag was fixed in Phase 31.)
 - (Phase 31) `nusantara-play-be/test/admin-prot.e2e-spec.ts` starts with a UTF-8 byte order mark (valid UTF-8, so the new
   encoding test passes; no other file has one).
+- (Phase 31) `tests/e2e-local/auth-local.e2e.mjs` scenario 6 "tab B shows the signed-in user without a reload" fails
+  (63 passed, 1 failed; alone it fails every time). It fails the same way with `main`'s `middleware.ts`, so it is not the
+  Phase 31 client-IP change; Phase 29 had it green, Phase 30 ran only scenario 4. Not investigated further.
 - (Phase 31) The backend image contains `typescript` (about 20 MB): `typeorm` depends on `ts-node` at runtime. Harmless.
 
 ## Engineering rules
