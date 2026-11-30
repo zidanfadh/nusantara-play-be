@@ -1,45 +1,82 @@
 import { Logger as NestLogger } from '@nestjs/common';
-import type { Logger as TypeOrmLogger } from 'typeorm';
+import {
+  AbstractLogger,
+  type LoggerOptions,
+  type LogLevel,
+  type LogMessage,
+} from 'typeorm';
 
 /**
- * TypeORM logger without personal data (Phase 33). TypeORM's default logger prints every query WITH its parameters
+ * TypeORM logger without personal data (Phase 33). TypeORM's own loggers print every query WITH its parameters
  * (`-- PARAMETERS: [...]`: password hashes, token hashes, email addresses), in development and whenever the migration
  * CLI runs (it forces query logging on). This one prints the SQL text only, never the parameters, and for a failed query
- * only the error's code and message (PostgreSQL's `detail` can repeat a value, e.g. "Key (email)=(...) already exists",
- * so it is never printed, and a value quoted at the end of the message, as in `invalid input syntax for type uuid: "..."`,
- * is replaced by "[value]").
+ * only the error's name, code and message (PostgreSQL's `detail` can repeat a value, e.g. "Key (email)=(...) already
+ * exists", so it is never printed, and a value quoted at the end of the message, as in
+ * `invalid input syntax for type uuid: "..."`, is replaced by "[value]").
  *
- * Used for every data source through `buildDataSourceOptions()`; WHETHER queries are logged is still decided by the
- * `logging` option (the app: only when NODE_ENV is development).
+ * WHAT is logged follows TypeORM's rules for the given `logging` option (`AbstractLogger.isLogEnabledFor`: `false` =
+ * only migration messages and slow queries). A custom logger instance is used as is by TypeORM, so the option must be
+ * passed here: use `safeLogging()` wherever a data source sets `logging`.
  */
-export class SafeQueryLogger implements TypeOrmLogger {
-  private readonly logger = new NestLogger('TypeORM');
+export class SafeQueryLogger extends AbstractLogger {
+  private readonly out = new NestLogger('TypeORM');
+
+  constructor(options: LoggerOptions) {
+    super(options);
+  }
 
   logQuery(query: string): void {
-    this.logger.log(`query: ${oneLine(query)}`);
+    if (!this.isLogEnabledFor('query')) return;
+    this.out.log(`query: ${oneLine(query)}`);
   }
 
   logQueryError(error: string | Error, query: string): void {
-    this.logger.error(`query failed: ${describe(error)} -- ${oneLine(query)}`);
+    if (!this.isLogEnabledFor('query-error')) return;
+    this.out.error(`query failed: ${describe(error)} -- ${oneLine(query)}`);
   }
 
   logQuerySlow(time: number, query: string): void {
-    this.logger.warn(`slow query (${time} ms): ${oneLine(query)}`);
+    if (!this.isLogEnabledFor('query-slow')) return;
+    this.out.warn(`slow query (${time} ms): ${oneLine(query)}`);
   }
 
   logSchemaBuild(message: string): void {
-    this.logger.log(message);
+    if (!this.isLogEnabledFor('schema-build')) return;
+    this.out.log(message);
   }
 
   logMigration(message: string): void {
-    this.logger.log(message);
+    if (!this.isLogEnabledFor('migration')) return;
+    this.out.log(message);
   }
 
   log(level: 'log' | 'info' | 'warn', message: unknown): void {
+    if (!this.isLogEnabledFor(level)) return;
     const text = typeof message === 'string' ? message : '[non-text message]';
-    if (level === 'warn') this.logger.warn(text);
-    else this.logger.log(text);
+    if (level === 'warn') this.out.warn(text);
+    else this.out.log(text);
   }
+
+  /** Not reached (every public method above writes itself); never prints parameters either. */
+  protected writeLog(
+    level: LogLevel,
+    message: LogMessage | string | number | (LogMessage | string | number)[],
+  ): void {
+    const first = Array.isArray(message) ? message[0] : message;
+    const text =
+      typeof first === 'object' && first !== null
+        ? String(first.message)
+        : String(first);
+    this.out.log(`${level}: ${oneLine(text)}`);
+  }
+}
+
+/** `logging` plus the matching `SafeQueryLogger`, for a data source's options. */
+export function safeLogging(logging: LoggerOptions): {
+  logging: LoggerOptions;
+  logger: SafeQueryLogger;
+} {
+  return { logging, logger: new SafeQueryLogger(logging) };
 }
 
 function oneLine(query: string): string {

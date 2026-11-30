@@ -1,6 +1,5 @@
 import { Logger } from '@nestjs/common';
-import { SafeQueryLogger } from './safe-query-logger';
-import { buildDataSourceOptions } from '../config/data-source-options';
+import { SafeQueryLogger, safeLogging } from './safe-query-logger';
 
 describe('SafeQueryLogger (Phase 33): no parameters, no personal data', () => {
   const EMAIL = 'someone@example.test';
@@ -21,7 +20,7 @@ describe('SafeQueryLogger (Phase 33): no parameters, no personal data', () => {
   afterEach(() => jest.restoreAllMocks());
 
   it('logs the SQL text of a query, never its parameters', () => {
-    const logger = new SafeQueryLogger();
+    const logger = new SafeQueryLogger('all');
     logger.logQuery(
       'SELECT * FROM users\n  WHERE LOWER(email) = LOWER($1) AND password_hash = $2',
       [EMAIL, HASH],
@@ -36,7 +35,7 @@ describe('SafeQueryLogger (Phase 33): no parameters, no personal data', () => {
   });
 
   it('logs a failed query with name, code and message only (no detail, no parameters, no quoted value)', () => {
-    const logger = new SafeQueryLogger();
+    const logger = new SafeQueryLogger('all');
     const unique = Object.assign(
       new Error(
         'duplicate key value violates unique constraint "UQ_users_email"',
@@ -63,8 +62,27 @@ describe('SafeQueryLogger (Phase 33): no parameters, no personal data', () => {
     expect(out).not.toContain(EMAIL);
   });
 
-  it('is the logger of every data source built by buildDataSourceOptions()', () => {
-    const options = buildDataSourceOptions(() => undefined);
-    expect(options.logger).toBeInstanceOf(SafeQueryLogger);
+  it('follows the logging option like TypeORM (false: no queries, no errors; migrations still logged)', () => {
+    const silent = new SafeQueryLogger(false);
+    silent.logQuery('SELECT 1');
+    silent.logQueryError(new Error('boom'), 'SELECT 1');
+    silent.logSchemaBuild('CREATE TABLE x');
+    expect(printed).toEqual([]);
+    silent.logMigration('Migration X has been executed successfully.');
+    expect(printed).toEqual(['Migration X has been executed successfully.']);
+
+    printed = [];
+    const errorsOnly = new SafeQueryLogger(['error']);
+    errorsOnly.logQuery('SELECT 1');
+    errorsOnly.logQueryError(new Error('boom'), 'SELECT 1');
+    expect(printed).toEqual(['query failed: Error: boom -- SELECT 1']);
+  });
+
+  it('safeLogging() pairs the option with a logger that uses it', () => {
+    const { logging, logger } = safeLogging(true);
+    expect(logging).toBe(true);
+    expect(logger).toBeInstanceOf(SafeQueryLogger);
+    logger.logQuery('SELECT 1', ['secret']);
+    expect(printed).toEqual(['query: SELECT 1']);
   });
 });

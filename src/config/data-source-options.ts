@@ -1,4 +1,3 @@
-import { SafeQueryLogger } from '../database/safe-query-logger';
 import { PostgresConnectionOptions } from 'typeorm/driver/postgres/PostgresConnectionOptions';
 
 /** Reads one environment value by name (process.env, ConfigService, ...). */
@@ -69,8 +68,6 @@ export function buildDataSourceOptions(
     migrations: [__dirname + '/../migrations/*{.ts,.js}'],
     synchronize: false,
     ssl: ssl ? { rejectUnauthorized: false } : false,
-    // Phase 33: queries are logged (when `logging` allows it) without their parameters.
-    logger: new SafeQueryLogger(),
   };
 
   let options: PostgresConnectionOptions;
