@@ -29,6 +29,7 @@ npm run test:int            # Integration tests (*.int-spec.ts) against the loca
 npm run test:e2e            # E2E tests — full AppModule against the local nusantara_play_test (needs npm run db:up). Env is forced to local test values.
 npm run migration:run       # Run TypeORM migrations in src/migrations/*.ts (same DATABASE_* env vars and env files as the app)
 npm run db:up               # Start local PostgreSQL 15 (docker-compose.dev.yml); also db:down, db:logs, db:reset -- --yes
+npm run storage:up          # Start the local MinIO (S3) + buckets nusantara-play-dev/-test (profile "storage", Phase 32); storage:down
 npm run db:setup            # Local schema (entities) + migration baseline + daerah + DEMO seed; local _dev/_test DBs only. npm run seed = alias
 npm run auth:generate-keys  # Print a NEW RS256 key pair, key id and the matching .env lines (writes nothing to disk)
 npm run rewards:reconcile   # Recompute reward balances and levels from reward_ledger; report only. -- --fix rewrites them (Phase 15)
@@ -191,6 +192,10 @@ with the default `publik` role (JIT sync).
 - `daerah/` — hierarchical Indonesian regional data; all endpoints `@Public()`
 - `storage/` — AWS S3 file uploads. Every key is `<folder>/<randomUUID()>.<ext>` (`StorageService.uploadFile()`), so an
   upload never overwrites an object; keep it that way: the frontend caches optimized images for 31 days (Phase 14).
+  Since Phase 32 also presigned POST/GET, HEAD, ranged read, copy, `s3-location.ts` (endpoint option, URL ⇄ key),
+  `upload-rules.ts`, `file-signature.ts`, `legacy-upload.ts` (disk spooling, limits) and the `media_uploads` entity;
+  see "Uploads (Phase 32)".
+- `uploads/` — direct-to-storage uploads (Phase 32): `POST /api/uploads/presign`, `/confirm`, the upload cleanup
 - `audit/` — audit logging via `AuditInterceptor` (applied per route with `@UseInterceptors`, currently in auth, nfts, prot (incl. all media routes since Phase 06), verifikasi and admin rewards (Phase 15) controllers — it is NOT global). The stored request body goes through `redactSecrets()` (`audit/redact.ts`): keys like password/token/secret are stored as `[REDACTED]`.
 - `marketplace/` — marketplace: toko, produk, order
 - `nfts/` — NFT catalog
@@ -236,6 +241,11 @@ They overlap (both create e.g. `verifikasi_status` and `verifikasi`) and cannot 
 - Ownership checks (ForbiddenException) go in the **service layer**, not guards.
 - Use TypeORM transactions (`DataSource.createQueryRunner()`) for any multi-table write that must be atomic (e.g. order creation + stock decrement).
 - For file uploads (multipart), the frontend uses raw `fetch` with `FormData` — do not set `Content-Type` manually.
+  Since Phase 32 every frontend upload goes through ONE helper (`nusantara-play-fe/lib/uploads/`), one file per request.
+- PROT media values (Phase 32) are either a full URL (legacy and published media, used as is) or an object KEY of a
+  private upload (`pending/prot/<id>/<uuid>.<ext>`). Every PROT that leaves the API goes through
+  `ProtMediaService.forViewer()` (keys → presigned GET for logged-in non-publik viewers, dropped for everybody else).
+  A new endpoint that returns PROT media must do the same.
 
 ## Env Vars
 
@@ -247,11 +257,61 @@ Loaded by `@nestjs/config` from `.env.local`, then `.env` (`src/config/config.mo
 - Supabase: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`; `SUPABASE_JWT_SECRET` and `SUPABASE_JWT_PUBLIC_KEY_JWK` are read into config but not used for token validation
 - Self-hosted auth (Phase 07, parsed by `src/config/auth.config.ts`): `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY` (PEM, base64-encoded on one line; a raw PEM also works), `JWT_KEY_ID`, `JWT_ISSUER`, `JWT_AUDIENCE` (all five required, otherwise local auth is disabled with one startup warning and the app still boots), `ACCESS_TOKEN_TTL_SECONDS` (900), `REFRESH_TOKEN_TTL_DAYS` (30), `REFRESH_REUSE_GRACE_SECONDS` (20), `AUTH_ACCEPT_SUPABASE_TOKENS` (default true; `false`/`0`/`no`/`off` turn the legacy path off). Phase 08: `AUTH_COOKIE_PATH` (default `/backend-api/auth`; `.env.local.example` uses `/api/auth`; must start with `/`), `AUTH_COOKIE_SECURE` (`true`/`false`; empty = true only when `NODE_ENV=production`), `FRONTEND_ORIGIN_PATTERNS` (comma-separated regular expressions, full match, case-insensitive; empty by default; extra allowed Origins for the CSRF check, meant for Vercel preview domains), `LOGIN_MAX_FAILED` (5), `LOGIN_LOCK_MINUTES` (15). Phase 09: `APP_PUBLIC_URL` (frontend base URL for email links; http(s), no query; trailing slash removed; unset or invalid = verification and reset emails are not sent; production `https://nusantaralegacy.org`), `EMAIL_VERIFICATION_TTL_HOURS` (24), `PASSWORD_RESET_TTL_MINUTES` (60)
 - Rewards (Phase 15): `POINTS_HOLD_DAYS` (default 7; integer 0 to 365, anything else falls back to 7): days new Points stay on hold before they become redeemable
-- AWS: `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_S3_BUCKET`
+- AWS: `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_S3_BUCKET`; Phase 32: `S3_ENDPOINT` and
+  `S3_FORCE_PATH_STYLE` (local MinIO only, NEVER set in production)
+- Uploads (Phase 32, `src/config/uploads.config.ts`): `UPLOAD_MODE` (`legacy` default | `presigned`),
+  `UPLOAD_PRESIGN_TTL_SECONDS` (600, max 600), `UPLOAD_VIEW_TTL_SECONDS` (900, max 900), `UPLOAD_MAX_PENDING_PER_USER` (30),
+  `UPLOAD_LEGACY_MAX_REQUEST_MB` (100), `UPLOAD_SPOOL_DIR` (set by `docker-compose.prod.yml`; empty = OS temp folder)
 - Email: `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `USER_CREDENTIAL_EMAIL_ENABLED` (only for admin-created credentials; the Phase 09 auth emails need just `SMTP_HOST` + `SMTP_FROM`). Local: Mailpit (`SMTP_HOST=127.0.0.1`, `SMTP_PORT=1025`, no user/password, `SMTP_SECURE=false`)
 - Blockchain: `BLOCKCHAIN_RPC_URL`, `BLOCKCHAIN_PRIVATE_KEY`, `BLOCKCHAIN_CONTRACT_ADDRESS`, `BLOCKCHAIN_NETWORK`
 
 `.env.production.example` (Phase 31) is the server template with production values and every variable; `.env.example` lists all of the above with placeholders (Phase 02; `TRUST_PROXY` since Phase 06; auth vars since Phase 07; cookie/CSRF/lockout vars since Phase 08; `APP_PUBLIC_URL` and the link lifetimes since Phase 09; `POINTS_HOLD_DAYS` since Phase 15, also in `.env.local.example`). `RATE_LIMIT_TTL` and `RATE_LIMIT_MAX` were removed from it: the code never read them (the throttler is hard-coded to 100 requests / 60 s in `app.module.ts`). Node version: `.nvmrc` (24).
+
+## Uploads (Phase 32)
+
+Direct-to-storage uploads, private until published, behind `UPLOAD_MODE` (backend) and `NEXT_PUBLIC_UPLOAD_MODE`
+(frontend), both `legacy` by default. Deploy and bucket setup: `docs/deploy/RUNBOOK.md` D.2.
+
+- **Presigned flow** (`src/modules/uploads/`): `POST /api/uploads/presign` {recordType `prot`|`nft`, recordId, field,
+  peralatanIndex?, contentType, size} (kurator_daerah / admin_kpoti; PROT: owner or admin and DRAFT/REVISI, the Phase 06
+  rule `assertCanEditProtMedia()`; NFT: admin) → presigned POST for ONE key `pending/<recordType>/<recordId>/<uuid>.<ext>`
+  (extension from the content type), conditions: exact key, the content type, `content-length-range` 1..limit, 10
+  minutes, no ACL. Limits (`storage/upload-rules.ts`, = the form): photos JPG/PNG/WEBP 10 MB, videos MP4/MOV 50 MB, PDF
+  20 MB. 60 presigns / min per user, at most 30 open (unconfirmed, < 24 h) uploads per user (advisory lock).
+  `POST /api/uploads/confirm` {uploadId}: only the uploader (else 404), HEAD (exists, size, type), the first 16 bytes
+  against the claimed type (`file-signature.ts`; mismatch → object deleted, `rejected`), then a row-locked attach with a
+  conditional `issued → confirmed` (replay 409 `already_confirmed`; older than 24 h 410 `expired`; not arrived 400
+  `upload_missing`). Errors carry `code` (`UploadErrorFilter`). NFT images are copied to `images/nfts/` at once (public).
+- **`media_uploads`** (migration `1795400000000-CreateMediaUploads`): one row per upload: user, record, field,
+  `object_key` (where the file is NOW), content type, limit, size, `status` issued | confirmed | rejected, `is_public`.
+- **Stored values**: private media = the KEY in the PROT jsonb arrays; published media = the full public URL in the
+  existing layout `prot/<folder>/<uuid>.<ext>` (so public readers, `remotePatterns` and the 31-day image cache are
+  unchanged). `ProtMediaService.forViewer()` (every PROT controller response, the review queue, publish) turns the
+  record's OWN private keys (`pending/prot/<id>/`) into presigned GETs (≤ 15 min) for logged-in non-publik viewers and
+  drops them for anonymous / publik viewers. Create and PATCH map view URLs back to keys and drop keys the record does
+  not already hold (`normalizeIncomingBody`), so a client can never attach another record's file.
+- **Publish / unpublish** (`ProtMediaVisibilityService`): `prepare` copies (no DB change; a failing copy undoes its
+  copies, 503), `apply` switches values + rows inside the status transaction (row lock, status re-checked), `finish`
+  deletes the old copies after commit, `abort` deletes the new ones if the transaction fails. Publish
+  (DIVERIFIKASI → ARSIP_NASIONAL) makes them public; the Phase 25 REVISI route makes them private again (a repeated call
+  sweeps public copies that a failed delete left behind). Legacy URLs (no row) are never moved; the denylist still
+  applies to them. Admin media removal accepts keys and presigned view URLs.
+- **Legacy routes** (unchanged paths, both modes): multer DISK storage (`legacy-upload.ts`, `UPLOAD_SPOOL_DIR`, a disk
+  volume in production; every spooled file removed after the request), per-field types and inclusive sizes, files per
+  request so the total stays ≤ 100 MB (10 photos, 2 videos, 5 PDFs; 413 before reading a larger declared body),
+  streamed to S3. The S3 client uses `requestChecksumCalculation: 'WHEN_REQUIRED'` (the SDK default buffered every
+  streamed body; Phase 32 measurement). Files are still public at once in legacy mode (as before).
+- **Cleanup**: `UploadCleanupScheduler` (same 03:15 schedule as `AuthCleanupScheduler`) deletes unconfirmed uploads older
+  than 24 h (object + row) and spool files older than 1 h.
+- **Local**: `npm run storage:up` (MinIO in the `storage` profile of `docker-compose.dev.yml`; Bitnami's frozen MinIO
+  build, because the official images are no longer published; buckets private except anonymous GET on `prot/` and
+  `images/`). `.env.local.example` points at it. Integration and e2e tests use bucket `nusantara-play-test` and
+  `UPLOAD_MODE=presigned` (`test/test-env.ts`); the upload tests fail with a clear message while MinIO is down. Browser
+  run: `nusantara-play-fe/tests/e2e-local/uploads-local.e2e.mjs`.
+- **Tests**: unit `src/modules/uploads/__tests__/`, `src/modules/storage/__tests__/`,
+  `src/modules/prot/__tests__/prot-media.spec.ts`; integration `test/integration/storage-minio.int-spec.ts`; e2e
+  `test/uploads.e2e-spec.ts`, `test/uploads-publish.e2e-spec.ts`, `test/legacy-uploads.e2e-spec.ts` (helpers
+  `test/uploads-helpers.ts`, `test/minio.ts`).
 
 ## Current direction
 
@@ -454,6 +514,16 @@ Loaded by `@nestjs/config` from `.env.local`, then `.env` (`src/config/config.mo
      the plain `/forgot-password`, which now says "Punya akun dari sistem lama? Langkah ini juga berlaku untukmu."
      (`?legacy=1` still works), Krakatau's islet also on the 2d tier (decorative), the 2d tier on desktop keeps the
      reward HUD off the Aceh flag (`frameTop`), and a test in both repos that every source file is valid UTF-8.
+   - Uploads (Phase 32; nothing deployed, both switches off): browsers can upload PROT files straight to S3 with
+     short-lived presigned requests issued by the API (the API never holds the bytes), and new files stay PRIVATE until
+     the record is published (ARSIP_NASIONAL): owners and reviewers see them through 15-minute presigned URLs, public
+     pages never get them, publishing copies them to the public prefix, the Phase 25 REVISI route makes them private
+     again. Behind `UPLOAD_MODE` (backend) and `NEXT_PUBLIC_UPLOAD_MODE` (Vercel), both `legacy` by default; switch only
+     after the bucket's policy, CORS and IAM are set (`nusantara-play-be/docs/deploy/RUNBOOK.md` D.2). Legacy uploads
+     keep working with bounded memory (disk spooling, at most 2 videos or 100 MB per request). Existing public files are
+     not migrated. One upload helper in the frontend (progress, cancel, retry, Indonesian errors). Local S3 = MinIO
+     (`npm run storage:up`). The local login e2e scenario 6 was a test race, fixed. Details in the backend CLAUDE.md
+     "Uploads (Phase 32)" and the frontend CLAUDE.md "Uploads (Phase 32)".
 10. Real rewards, part 1 (Phase 15, backend only): `nusantara-play-be/src/modules/rewards/`. `RewardsService` is the
     ONLY code that changes XP and Points. Every change is one transaction: `pg_advisory_xact_lock` per user, server-built
     idempotency keys (`PROVINCE_ENTER:{userId}:{provinsiKode}`, `PROT_VIEW:{userId}:{protId}`,
@@ -546,7 +616,7 @@ env var in tables. `docs/deployment-vps.md` (old team) is superseded.
 Nobody has access to the production backend server yet. Frontend changes reach production through Vercel and are not
 listed here unless they wait for the backend. **Do them in this order, following `docs/deploy/RUNBOOK.md`** (section in
 brackets); `docs/deploy/INVENTORY.md` section 1 has the same list as a table with the verification of each item.
-`deploy.sh` runs the migrations (steps 3 to 6) before the new code starts; every one only adds objects
+`deploy.sh` runs the migrations (steps 3 to 6a) before the new code starts; every one only adds objects
 (`IF NOT EXISTS`), the old code ignores them, every `down()` was tested (Phase 31 rehearsal).
 
 1. **Read-only inspection and a full database backup** before anything else [A.4, B.2 step 6]. `migrate-check.sh` must
@@ -565,14 +635,19 @@ brackets); `docs/deploy/INVENTORY.md` section 1 has the same list as a table wit
 5. Migration `1795200000000-CreateEmailAuthTokens` (Phase 09): `auth_tokens`, `email_verifications`.
 6. Migration `1795300000000-CreateRewardsLedger` (Phase 15): four reward tables, `reward_ledger_append_only()` and its
    two triggers. Needs `uuid_generate_v4()` (checked by `migrate-check.sh`).
+6a. Migration `1795400000000-CreateMediaUploads` (Phase 32): table `media_uploads` (direct uploads; unused while
+   `UPLOAD_MODE=legacy`).
 7. **The new code** [B.4] (one release, `deploy.sh`; `npm ci` in the image adds cookie-parser): Phase 06 fixes (B1
    media ownership and audit, B7 `catatan`, B4/B5 race-safe stock and queue claims, P1 public user shape, P2 no personal
    data in logs, P3 per-user throttling, P4 `avatar_url` rule); Phase 07 to 09 self-hosted auth, cookies, CSRF, lockout,
    email verification and reset (`emailVerified`, daily token cleanup, access tokens older than a password change
    rejected); Phase 15 rewards endpoints; Phase 18 published-only landing statistics; Phase 25 admin routes
    (`/api/admin/prot/:id/media/remove`, `/revisi`); Phase 26 no self-review and the resubmit note; Phase 29
-   `login_locked` 429 and `reason` on token errors; Phase 31 health with database and the client IP. Verify with
-   `smoke.sh`, `reconcile` (exit 0) and the 5-failure check [B.4].
+   `login_locked` 429 and `reason` on token errors; Phase 31 health with database and the client IP; Phase 32 legacy
+   uploads on disk with lower limits (the compose file adds the volume `nusantara-api-upload-spool`), the upload routes
+   (off: `UPLOAD_MODE` unset = legacy), PROT media views and the publish/REVISI moves (no effect until files are
+   uploaded privately). Verify with `smoke.sh`, `reconcile` (exit 0), the 5-failure check [B.4] and one legacy photo
+   upload.
 8. **`NP_PROXY_SECRET` in Vercel** (Production, server-only, same value) and redeploy [B.5 step 1]; check with an audited
    admin action that `audit_logs.ip_address` is the admin's own IP.
 9. **`audit_logs` password redaction** (Phase 06 finding; CLAUDE.md used to call the table `audit_log`) with the SQL in
@@ -590,6 +665,11 @@ brackets); `docs/deploy/INVENTORY.md` section 1 has the same list as a table wit
     then `NEXT_PUBLIC_AUTH_MODE=local` on Production (rollback: flip it back), the boss-approved announcement email
     (draft in C.8, not sent), `AUTH_ACCEPT_SUPABASE_TOKENS=false` two weeks later. Never set `NEXT_PUBLIC_AUTH_MODE=local`
     before steps 2 to 7.
+15. **Upload switch** (Phase 32), its own day after step 7 [D.2]: bucket policy (`docs/deploy/s3-bucket-policy.json`),
+    Block Public Access as in the runbook table, CORS (`docs/deploy/s3-cors.json`), the updated IAM policy; then
+    `UPLOAD_MODE=presigned` on the server, a Vercel preview with `NEXT_PUBLIC_UPLOAD_MODE=presigned`, then Production.
+    Rollback: flip both back (private files keep working). Optional before it: check whether the Vercel rewrite caps
+    request bodies [D.2 step 3].
 
 ## Local development
 
@@ -642,12 +722,23 @@ public endpoints work.
    reasons unrelated to login (see the comment in `test/events.e2e-spec.ts`).
 7. Reset: `npm run db:reset -- --yes` deletes the volume and starts an empty database; then `npm run db:setup`.
    `npm run db:down` stops the container and keeps the data; `npm run db:logs` follows the logs.
+8. Local S3 (Phase 32): `npm run storage:up` starts MinIO (container `nusantara-dev-minio`, S3 API `127.0.0.1:9000`,
+   console http://localhost:9001, volume `nusantara-dev-minio-data`, local-only credentials in
+   `docker-compose.dev.yml`) and creates the buckets `nusantara-play-dev` and `nusantara-play-test` (private, anonymous
+   GET only on `prot/` and `images/`). `.env.local.example` points the backend at it (`S3_ENDPOINT`,
+   `S3_FORCE_PATH_STYLE`); the integration and e2e upload tests need it. Without it the app boots, uploads fail.
 
 ## Risks
 
 - `/backend-api` proxy (Phase 03): Vercel runs external rewrites in its CDN/router, not in a Function. The proxied request timeout is **120 s** (`ROUTER_EXTERNAL_TARGET_ERROR` after that). Vercel documents **no request body limit** for external rewrites (the documented 4.5 MB limit is for Functions). Uploads above 4.5 MB through the proxy are therefore unverified on Vercel until a large upload is tested on a preview deployment. Locally `next start` proxied a 6 MB multipart body intact. The backend (repo nginx) allows 50 MB and has `proxy_read_timeout 60s`, so a slow large upload can still fail on that side.
 - All browser API traffic now reaches the backend from Vercel's IP addresses. Since Phase 06 (not yet deployed) the NestJS throttler limits logged-in users per user id; anonymous requests are limited per client IP. Phase 31 (not yet deployed) passes the visitor's IP from the Vercel middleware with a shared secret (`x-np-client-ip` + `x-np-proxy-secret`, section "Deployment (Phase 31)"), verified locally with `next start` → nginx → API; on Vercel itself it is verified only after the deploy (RUNBOOK B.5 step 1). Until both sides have the same `NP_PROXY_SECRET`, anonymous requests share Vercel's egress IPs. The new nginx template keeps only a coarse flood limit per connecting address (50 r/s, burst 200). The middleware now runs for every `/backend-api` call (one Edge Middleware invocation each on Vercel).
-- Large uploads (Phase 31 finding): the PROT form allows 10 files per request (videos 50 MB each), so nginx accepts 512 MB bodies (spooled to disk), but multer keeps uploads in the API's memory (container limit 1.5 GB): two simultaneous maximum uploads can exhaust it (the container restarts). A later phase could stream uploads to S3 or lower the per-request total.
+- Large uploads (Phase 31 finding, Phase 32 fix, pending deployment): the legacy routes now spool to a disk volume and stream to S3, at most 2 videos or 100 MB per request (measured: 4 concurrent 2 × 50 MB requests +68 MB RSS, was +513 MB); the frontend sends one file per request. In presigned mode the bytes never reach the API or Vercel. nginx still accepts 512 MB bodies (could be lowered to ~110 MB after the deploy).
+- Uploads (Phase 32): a presigned view URL works for anyone who has it until it expires (≤ 15 minutes): reviewers
+  should not share them. Legacy-mode uploads and every file uploaded before the switch are public at once, as before
+  (the denylist is still the only filter for old files; RUNBOOK D.2 step 4 describes the optional migration). The
+  first-bytes check proves the type, not the content (a PDF with personal data passes). Published file names are kept
+  when a record goes back to REVISI and is published again (the same public URL, the same bytes), so the 31-day image
+  cache stays correct.
 - Vercel CDN caching of proxied responses: projects created on or after 2026-04-06 honor upstream cache headers on external rewrites by default. `next.config.ts` sends `x-vercel-enable-rewrite-caching: 0` for `/backend-api/:path*` to turn that off. The backend currently sends no `Cache-Control` header.
 - Login throttling (Phase 08): behind Vercel, anonymous requests may all share a few Vercel egress IPs, so the
   per-IP limits are deliberately generous (login and register 30 / min, refresh 60 / min per tracker) and can
@@ -699,9 +790,11 @@ Small known problems that a later phase should fix. Do not fix them in passing.
   section `100dvh - 4rem`); fixed only for short viewports. (The 2d-tier HUD over the Aceh flag was fixed in Phase 31.)
 - (Phase 31) `nusantara-play-be/test/admin-prot.e2e-spec.ts` starts with a UTF-8 byte order mark (valid UTF-8, so the new
   encoding test passes; no other file has one).
-- (Phase 31) `tests/e2e-local/auth-local.e2e.mjs` scenario 6 "tab B shows the signed-in user without a reload" fails
-  (63 passed, 1 failed; alone it fails every time). It fails the same way with `main`'s `middleware.ts`, so it is not the
-  Phase 31 client-IP change; Phase 29 had it green, Phase 30 ran only scenario 4. Not investigated further.
+- (Phase 32) PROT media arrays saved through TypeORM are stored as a JSON STRING inside the jsonb columns (the entity's
+  `JsonArrayTransformer` stringifies and the jsonb column encodes again); seeded rows are real arrays. The app reads both
+  (the transformer parses), but SQL on those columns must handle both shapes (`jsonb_typeof`).
+- (Phase 32) `lib/api/prot.ts` still has the multipart helpers `uploadFoto`, `uploadVideo`, `uploadDokumenKurikulum`,
+  `uploadFotoAlat` and `nftsApi.uploadImage`; nothing calls them any more (the forms use `lib/uploads/`).
 - (Phase 31) The backend image contains `typescript` (about 20 MB): `typeorm` depends on `ts-node` at runtime. Harmless.
 
 ## Engineering rules
@@ -811,6 +904,9 @@ Phases must not add lint errors in the files they touch. Counts below are the wh
 - Frontend after Phase 31: unchanged, 43 errors, 64 warnings (every new and touched file has 0 problems).
 - Backend after Phase 31: 218 errors, 29 warnings (`audit.interceptor.ts` 26 → 25 problems; every new and touched file
   is clean otherwise).
+- Frontend after Phase 32: 32 errors, 61 warnings (the PROT create and edit pages and both NFT admin pages lost 11 errors
+  and 3 warnings; every new file is clean; per-file comparison with `main` in the Phase 32 report).
+- Backend after Phase 32: unchanged, 218 errors, 29 warnings (every new and touched file is clean).
 - Frontend `pnpm lint`: 44 errors, 87 warnings. Per rule: @typescript-eslint/no-unused-vars 47 (warn), @typescript-eslint/no-explicit-any 39, @next/next/no-img-element 26 (warn), react-hooks/exhaustive-deps 14 (warn), @typescript-eslint/no-empty-object-type 4, react-hooks/set-state-in-effect 1.
 
 ## Decisions log
@@ -1271,6 +1367,24 @@ Phases must not add lint errors in the files they touch. Counts below are the wh
   overlay height free from 768 px wide (`reservesFrameTop()`); the 3D tiers keep the Phase 28 framing.
 - 2026-11-30: Every tracked ts/tsx/js/mjs/css/json/md file must be valid UTF-8 without double-encoded text (test in both
   repos, Phase 31).
+- 2026-11-30: Uploads (Phase 32): public read comes from a BUCKET POLICY on `prot/*` and `images/*`, not from object ACLs
+  (no `s3:PutObjectAcl` for the new flow; moving a file out of `prot/` makes it private by itself). Private files live
+  under `pending/<recordType>/<recordId>/`; published files keep the existing `prot/<folder>/<uuid>.<ext>` layout and are
+  stored as full URLs, so every public reader and `remotePatterns` stay unchanged; private files are stored as keys and
+  resolved per viewer. A `media_uploads` table tracks every upload (replay protection, the per-user cap, the 24 h
+  cleanup, and which public files the REVISI route may move). Legacy URLs are never moved.
+- 2026-11-30: Publish / REVISI move order (Phase 32): copy first (DB untouched), then switch the stored values in the
+  status transaction, then delete the old copies; a failed copy or transaction deletes the new copies; a repeated REVISI
+  call sweeps leftover public copies. Retrying is always safe.
+- 2026-11-30: One file per request in both modes (Phase 32): per-file progress, errors and retry, and small legacy
+  requests. The PROT form saves the record first, then uploads; the form is replaced by the upload panel so a second
+  save cannot create a second record. NFT images upload before the catalog record is saved.
+- 2026-11-30: The S3 client uses `requestChecksumCalculation` / `responseChecksumValidation` `WHEN_REQUIRED` (Phase 32):
+  the SDK default buffered every streamed PutObject body in memory (271 MB RSS for a 300 MB file, 68 MB with the change).
+- 2026-11-30: Local S3 is Bitnami's MinIO build (`bitnamilegacy/minio`, pinned by digest, Phase 32): the official
+  `minio/minio` images are no longer published on Docker Hub or quay.io.
+- 2026-11-30: Local login e2e scenario 6 (Phase 32): the app was right; the helper matched the signed-out label
+  "Menu akun" before tab B's sign-in pickup landed. The helper waits for "Menu akun <name>".
 
 ## Phase workflow
 
