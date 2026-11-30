@@ -1,38 +1,113 @@
+# Production stack of the Nusantara Legacy API (Phase 31). Runbook: docs/deploy/RUNBOOK.md.
+#
+# No secrets in this file. The API reads its settings from a server-side env file that is never
+# committed (default /etc/nusantara/api.env, template .env.production.example).
+#
+#   API_TAG=<tag> docker compose -f docker-compose.prod.yml up -d api        # start / switch version
+#   API_TAG=<tag> docker compose -f docker-compose.prod.yml run --rm api migrate
+#   docker compose -f docker-compose.prod.yml --profile selfhosted-db up -d db   # ONLY if the DB is self-hosted
+#
+# Sized for a 2 vCPU / 4 GB VPS: API 1.5 GB, optional PostgreSQL 1.25 GB, the rest for nginx, the OS and
+# the page cache. scripts/deploy/deploy.sh sets API_TAG; never use "latest".
+name: nusantara
+
 services:
-  backend:
-    # image: ghcr.io/${GITHUB_REPOSITORY_OWNER:-your-username}/nusantara-play-backend:latest
-    container_name: nusantara-play-backend
-    # Untuk manual deployment, uncomment build di bawah dan comment image di atas
+  api:
+    image: nusantara-api:${API_TAG:-current}
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        APP_VERSION: ${API_TAG:-dev}
     restart: unless-stopped
-    ports:
-      - "127.0.0.1:3000:3000"
+    init: true # tini as PID 1: signals and zombie reaping
+    env_file:
+      - path: ${API_ENV_FILE:-/etc/nusantara/api.env}
+        required: true
     environment:
       NODE_ENV: production
-      PORT: 3000
-      APP_NAME: Nusantara Play
-    env_file:
-      - .env
+      PORT: '3000'
+      NODE_OPTIONS: --max-old-space-size=1024
+    ports:
+      # Loopback only: nginx on the host is the only way in. With this setup the peer the API sees is the
+      # Docker bridge gateway, so the env file needs TRUST_PROXY=loopback, uniquelocal (Pending item 2).
+      - '127.0.0.1:${API_HOST_PORT:-3000}:3000'
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    deploy:
+      resources:
+        limits:
+          cpus: '1.5'
+          memory: 1536M
+    depends_on:
+      db:
+        condition: service_healthy
+        required: false # only when the selfhosted-db profile is active
     networks:
-      - nusantara-network
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:3000/api/health"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 40s
+      - backend
     logging:
-      driver: "json-file"
+      driver: json-file
       options:
-        max-size: "10m"
-        max-file: "3"
+        max-size: '10m'
+        max-file: '5'
+
+  # OPTIONAL self-hosted PostgreSQL 15 (runbook part D). Not started unless the profile is given:
+  #   docker compose -f docker-compose.prod.yml --profile selfhosted-db up -d db
+  # The API then uses DATABASE_HOST=db, DATABASE_PORT=5432, DATABASE_SSL=false.
+  db:
+    image: postgres:15-alpine
+    profiles: ['selfhosted-db']
+    restart: unless-stopped
+    env_file:
+      # POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB (template: .env.production.example, bottom)
+      - path: ${DB_ENV_FILE:-/etc/nusantara/db.env}
+        required: true
+    command:
+      - postgres
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - effective_cache_size=768MB
+      - -c
+      - work_mem=8MB
+      - -c
+      - maintenance_work_mem=64MB
+      - -c
+      - max_connections=50
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # No published port: only the API (and `docker compose exec db ...`) can reach it.
+    shm_size: 256m
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1280M
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+    networks:
+      - backend
+    logging:
+      driver: json-file
+      options:
+        max-size: '10m'
+        max-file: '5'
 
 networks:
-  nusantara-network:
-    driver: bridge
+  backend:
+    name: nusantara-backend
 
 volumes:
-  logs:
-    driver: local
+  pgdata:
+    name: ${PGDATA_VOLUME:-nusantara-pgdata}

@@ -1,54 +1,56 @@
-# Stage 1: Builder
-FROM node:23-alpine AS builder
+# syntax=docker/dockerfile:1
+#
+# Production image of the Nusantara Legacy API (Phase 31).
+# Build:   docker build -t nusantara-api:<version> .
+# Run:     docker compose -f docker-compose.prod.yml up -d   (see docs/deploy/RUNBOOK.md)
+# Migrate: docker compose -f docker-compose.prod.yml run --rm api migrate
+#
+# Node 24 = the current LTS line and the version in .nvmrc. Debian slim (glibc) because
+# @node-rs/argon2 ships prebuilt glibc binaries. Pin a digest on the server if wanted:
+#   docker build --build-arg NODE_IMAGE=node:24-bookworm-slim@sha256:<digest> .
+ARG NODE_IMAGE=node:24-bookworm-slim
 
-# Set working directory
+# ---- 1. Build: all dependencies, compile TypeScript to dist/ -------------------------
+FROM ${NODE_IMAGE} AS build
 WORKDIR /app
-
-# Install build dependencies for native modules
-RUN apk add --no-cache python3 make g++
-
-# Copy package files
-COPY package*.json ./
-
-# Install dependencies (clean install from lockfile)
-RUN npm ci
-
-# Copy source code
-COPY . .
-
-# Build application
+ENV NPM_CONFIG_UPDATE_NOTIFIER=false NPM_CONFIG_FUND=false NPM_CONFIG_AUDIT=false
+COPY package.json package-lock.json ./
+RUN npm ci --ignore-scripts
+COPY tsconfig.json tsconfig.build.json nest-cli.json ./
+COPY src ./src
 RUN npm run build
 
-# Stage 2: Production
-FROM node:23-alpine AS production
+# ---- 2. Production dependencies only --------------------------------------------------
+FROM ${NODE_IMAGE} AS deps
+WORKDIR /app
+ENV NPM_CONFIG_UPDATE_NOTIFIER=false NPM_CONFIG_FUND=false NPM_CONFIG_AUDIT=false
+COPY package.json package-lock.json ./
+# No install scripts are needed: argon2 and every other native package ship prebuilt binaries.
+RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 
-# Install dumb-init for proper signal handling
-RUN apk add --no-cache dumb-init curl
-
-# Create non-root user
-RUN addgroup -g 1001 -S nodejs && \
-    adduser -S nestjs -u 1001
-
-# Set working directory
+# ---- 3. Runtime -------------------------------------------------------------------------
+FROM ${NODE_IMAGE} AS runtime
+ARG APP_VERSION=dev
+LABEL org.opencontainers.image.title="nusantara-api" \
+      org.opencontainers.image.version="${APP_VERSION}"
+ENV NODE_ENV=production \
+    PORT=3000 \
+    NPM_CONFIG_UPDATE_NOTIFIER=false
 WORKDIR /app
 
-# Copy package files
-COPY package*.json ./
+# The image runs as the unprivileged "node" user (uid 1000) that the official image provides.
+COPY --chown=root:root package.json ./
+COPY --from=deps --chown=root:root /app/node_modules ./node_modules
+COPY --from=build --chown=root:root /app/dist ./dist
+COPY --chown=root:root docker/entrypoint.sh /usr/local/bin/entrypoint.sh
+RUN chmod 0755 /usr/local/bin/entrypoint.sh
 
-# Install only production dependencies (clean install from lockfile)
-RUN npm ci --omit=dev
-
-# Copy built application from builder
-COPY --from=builder --chown=nestjs:nodejs /app/dist ./dist
-
-# Switch to non-root user
-USER nestjs
-
-# Expose application port
+USER node
 EXPOSE 3000
 
-# Use dumb-init to handle signals properly
-ENTRYPOINT ["dumb-init", "--"]
+# 200 only when the process runs AND the database answers (GET /api/health, Phase 31).
+HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
+  CMD ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
 
-# Start application
-CMD ["node", "dist/main.js"]
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
+CMD ["serve"]
