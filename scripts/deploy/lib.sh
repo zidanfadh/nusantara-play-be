@@ -8,11 +8,19 @@
 set -euo pipefail
 
 NP_DEPLOY_ENV="${NP_DEPLOY_ENV:-/etc/nusantara/deploy.env}"
+# KEY=value lines; a trailing "  # comment" and surrounding quotes are removed. A variable that is already
+# set in the environment wins (HEALTH_TIMEOUT=30 scripts/deploy/deploy.sh ...). The file is parsed, not
+# executed, so nothing in it can run commands.
 if [[ -r "$NP_DEPLOY_ENV" ]]; then
-  set -a
-  # shellcheck source=/dev/null
-  . "$NP_DEPLOY_ENV"
-  set +a
+  while IFS= read -r _line || [[ -n "$_line" ]]; do
+    [[ "$_line" =~ ^[[:space:]]*([A-Z_][A-Z0-9_]*)=(.*)$ ]] || continue
+    _key="${BASH_REMATCH[1]}"; _val="${BASH_REMATCH[2]}"
+    [[ -n "${!_key+x}" ]] && continue
+    _val="$(sed -E 's/[[:space:]]+#.*$//; s/^[[:space:]]+//; s/[[:space:]]+$//' <<<"$_val")"
+    [[ "$_val" =~ ^\"(.*)\"$ || "$_val" =~ ^\'(.*)\'$ ]] && _val="${BASH_REMATCH[1]}"
+    export "$_key=$_val"
+  done < "$NP_DEPLOY_ENV"
+  unset _line _key _val
 fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
