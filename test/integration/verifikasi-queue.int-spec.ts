@@ -17,6 +17,9 @@ import { PROT, PROTStatus } from '../../src/modules/prot/entities/prot.entity';
 import { BlockchainService } from '../../src/modules/blockchain/blockchain.service';
 import { DaerahService } from '../../src/modules/daerah/daerah.service';
 import { StorageService } from '../../src/modules/storage/storage.service';
+import { MediaUpload } from '../../src/modules/storage/entities/media-upload.entity';
+import { AuditLog } from '../../src/modules/audit/entities/audit-log.entity';
+import { ProtMediaVisibilityService } from '../../src/modules/prot/prot-media-visibility.service';
 import { UserRole } from '../../src/modules/users/entities/user.entity';
 import { Fixtures } from './fixtures';
 
@@ -33,7 +36,14 @@ describe('Verifikasi queue (integration, real database, B5 + B7)', () => {
         TypeOrmModule.forRoot(
           buildDataSourceOptions((key) => process.env[key]),
         ),
-        TypeOrmModule.forFeature([Verifikasi, VerifikasiQueue, PROT]),
+        // Phase 26 added the AuditLog repository to both services, Phase 32 the media visibility service (Phase 33 fix).
+        TypeOrmModule.forFeature([
+          Verifikasi,
+          VerifikasiQueue,
+          PROT,
+          AuditLog,
+          MediaUpload,
+        ]),
       ],
       providers: [
         VerifikasiService,
@@ -41,6 +51,7 @@ describe('Verifikasi queue (integration, real database, B5 + B7)', () => {
         { provide: BlockchainService, useValue: {} },
         { provide: DaerahService, useValue: {} },
         { provide: StorageService, useValue: {} },
+        ProtMediaVisibilityService,
       ],
     }).compile();
     verifikasi = moduleRef.get(VerifikasiService);
