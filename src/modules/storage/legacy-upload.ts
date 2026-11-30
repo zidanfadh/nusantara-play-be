@@ -36,28 +36,11 @@ const MB = 1024 * 1024;
 /** Multipart framing on top of the file bytes (boundaries, part headers). */
 export const MULTIPART_OVERHEAD_BYTES = 1 * MB;
 
-export type LegacyKind =
-  | ProtMediaField
-  | 'nftImage'
-  | 'image'
-  | 'avatar'
-  | 'document'
-  | 'video';
+export type LegacyKind = ProtMediaField | 'nftImage';
 
-/** The generic /upload/* routes have no field rule; they get the same limits as the matching PROT field. */
+/** The field rule of a legacy route (the generic /upload/* routes and their kinds were removed in Phase 33). */
 export function legacyRule(kind: LegacyKind): FieldRule {
-  switch (kind) {
-    case 'nftImage':
-    case 'image':
-    case 'avatar':
-      return NFT_IMAGE_RULE;
-    case 'document':
-      return PROT_FIELD_RULES.dokumenKurikulum;
-    case 'video':
-      return PROT_FIELD_RULES.videoKegiatan;
-    default:
-      return PROT_FIELD_RULES[kind];
-  }
+  return kind === 'nftImage' ? NFT_IMAGE_RULE : PROT_FIELD_RULES[kind];
 }
 
 /** Files per request: the request total stays at or below the configured maximum (100 MB: 2 videos, 5 PDFs, 10 photos). */

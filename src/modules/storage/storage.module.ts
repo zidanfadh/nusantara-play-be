@@ -1,9 +1,9 @@
 import { Module } from '@nestjs/common';
 import { StorageService } from './storage.service';
-import { UploadController } from './upload.controller';
 
+// Phase 33: the generic /api/upload/* routes (image, avatar, document, video, DELETE file) were removed; nothing in
+// the product called them. Uploads go through the PROT / NFT routes and /api/uploads (Phase 32).
 @Module({
-  controllers: [UploadController],
   providers: [StorageService],
   exports: [StorageService],
 })

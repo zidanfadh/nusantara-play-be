@@ -85,16 +85,9 @@ Backend API untuk platform Nusantara Play - sistem arsip digital permainan rakya
 #### 5. ✅ Storage Module (AWS S3)
 - File upload ke S3 / MinIO
 - File type & size validation
-- Multiple upload categories (images, avatars, documents, videos)
-- Presigned URL support
-- File deletion
-
-**Endpoints:**
-- `POST /api/upload/image` - Upload image
-- `POST /api/upload/avatar` - Upload avatar
-- `POST /api/upload/document` - Upload document (kurator+)
-- `POST /api/upload/video` - Upload video (kurator+)
-- `DELETE /api/upload/file` - Delete file
+- Presigned URL support (Phase 32: `POST /api/uploads/presign` + `/confirm`)
+- Uploads go through the PROT media routes (`/api/prot/:id/foto-kegiatan`, ...), `POST /api/nfts/upload/image` and
+  `/api/uploads/*`. The generic `/api/upload/*` routes were removed in Phase 33 (nothing used them).
 
 **Files:**
 - `src/modules/storage/storage.service.ts`
@@ -295,12 +288,6 @@ curl http://localhost:3000/api/daerah/stats
 # Get current user profile (requires Supabase JWT)
 curl -H "Authorization: Bearer YOUR_SUPABASE_JWT" \
   http://localhost:3000/api/users/me
-
-# Upload image
-curl -X POST \
-  -H "Authorization: Bearer YOUR_SUPABASE_JWT" \
-  -F "file=@image.jpg" \
-  http://localhost:3000/api/upload/image
 ```
 
 ---
@@ -414,11 +401,6 @@ src/
 | PATCH | `/api/users/me` | All | Update profile |
 | GET | `/api/users` | admin_kpoti | List all users |
 | PATCH | `/api/users/:id/role` | admin_kpoti | Update user role |
-| POST | `/api/upload/image` | All | Upload image |
-| POST | `/api/upload/avatar` | All | Upload avatar |
-| POST | `/api/upload/document` | kurator+, pakar, admin | Upload document |
-| POST | `/api/upload/video` | kurator+, admin | Upload video |
-| DELETE | `/api/upload/file` | kurator+, admin | Delete file |
 | GET | `/api/audit` | admin_kpoti | List audit logs |
 | GET | `/api/audit/entity/:type/:id` | admin, pakar | Entity audit trail |
 

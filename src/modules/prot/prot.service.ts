@@ -22,7 +22,11 @@ import { VerifikasiQueue } from './entities/verifikasi-queue.entity';
 import { User, UserRole } from '../users/entities/user.entity';
 import { AuditLog } from '../audit/entities/audit-log.entity';
 import { AUDIT_SELF_REVIEW_OVERRIDE, checkSelfReview } from './self-review';
-import { normalizeIncomingBody, protMediaValues } from './prot-media';
+import {
+  deletableProtObjectKey,
+  normalizeIncomingBody,
+  protMediaValues,
+} from './prot-media';
 import { ProtMediaVisibilityService } from './prot-media-visibility.service';
 import { isObjectKey } from '../storage/s3-location';
 
@@ -389,13 +393,49 @@ export class PROTService {
    * delete only leaves an orphaned object, so it is logged (error name only:
    * no secrets, no personal data) and the request still succeeds.
    */
+  /**
+   * True when a PROT other than `protId` holds `key` in any media column (as a key or inside a URL). Text search on
+   * the jsonb, so it works for real arrays and for the older string-encoded values alike (Phase 32 / 33).
+   */
+  private async isReferencedByOtherProt(
+    protId: string,
+    key: string,
+  ): Promise<boolean> {
+    const columns = [
+      'fotoKegiatan',
+      'videoKegiatan',
+      'dokumenKurikulum',
+      'peralatan',
+    ].map(
+      (p) =>
+        `COALESCE("${this.protRepository.metadata.findColumnWithPropertyName(p)!.databaseName}"::text, '')`,
+    );
+    const rows: unknown[] = await this.protRepository.query(
+      `SELECT 1 FROM "${this.protRepository.metadata.tableName}"
+        WHERE id <> $1 AND strpos(${columns.join(' || ')}, $2) > 0 LIMIT 1`,
+      [protId, key],
+    );
+    return rows.length > 0;
+  }
+
   private async deleteStoredFileAfterSave(
     protId: string,
     field: string,
     fileUrl: string,
   ): Promise<void> {
     try {
-      await this.storageService.deleteFile(fileUrl);
+      // Phase 33: only an object this record may own, and only while no other PROT (any status, any owner) still
+      // references it; otherwise the value is gone from this record but the object stays.
+      const key = deletableProtObjectKey(protId, fileUrl, (url) =>
+        this.storageService.keyOf(url),
+      );
+      if (!key || (await this.isReferencedByOtherProt(protId, key))) {
+        this.logger.warn(
+          `Kept the object of a ${field} value removed from PROT ${protId}: not an own upload of this record.`,
+        );
+        return;
+      }
+      await this.storageService.deleteFile(key);
     } catch (error) {
       const reason = error instanceof Error ? error.name : 'UnknownError';
       this.logger.warn(

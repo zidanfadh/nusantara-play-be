@@ -147,3 +147,24 @@ export function normalizeIncomingBody<T extends Record<string, unknown>>(
   }
   return copy as T;
 }
+
+/**
+ * Phase 33: the object key that removing `value` from PROT `protId` may delete, or null (the stored value is still removed,
+ * the object is kept). Only keys of OUR bucket under a prefix PROT media owns: the record's own private prefix
+ * (`pending/prot/<protId>/`) or the published PROT layout (`prot/`). A URL of another host or bucket, another record's
+ * private key, NFT / avatar images and anything else give null. `keyOfUrl` must recognise only our own bucket (no
+ * `.amazonaws.com/` fallback). The caller still checks that no OTHER record references a `prot/` key.
+ */
+export function deletableProtObjectKey(
+  protId: string,
+  value: unknown,
+  keyOfUrl: (url: string) => string | null,
+): string | null {
+  if (typeof value !== 'string' || value === '') return null;
+  const key = isObjectKey(value) ? value : keyOfUrl(value);
+  if (!key || !isObjectKey(key)) return null;
+  if (key.startsWith('pending/')) {
+    return key.startsWith(pendingPrefixOf('prot', protId)) ? key : null;
+  }
+  return key.startsWith('prot/') ? key : null;
+}

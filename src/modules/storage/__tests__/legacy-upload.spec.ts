@@ -18,7 +18,6 @@ describe('legacy multipart limits (Phase 32)', () => {
     expect(legacyMaxFiles('fotoAlat', total)).toBe(10);
     expect(legacyMaxFiles('videoKegiatan', total)).toBe(2);
     expect(legacyMaxFiles('dokumenKurikulum', total)).toBe(5);
-    expect(legacyMaxFiles('video', total)).toBe(2);
     for (const kind of [
       'fotoKegiatan',
       'fotoAlat',
@@ -37,10 +36,12 @@ describe('legacy multipart limits (Phase 32)', () => {
     expect(legacyMaxFiles('dokumenKurikulum', 5 * MB)).toBe(1);
   });
 
-  it('uses the presigned per-field rules for the generic routes', () => {
-    expect(legacyRule('avatar').maxBytes).toBe(10 * MB);
-    expect(legacyRule('document').contentTypes).toEqual(['application/pdf']);
+  it('uses the presigned per-field rules (NFT image and PROT fields only since Phase 33)', () => {
+    expect(legacyRule('nftImage').maxBytes).toBe(10 * MB);
     expect(legacyRule('nftImage').contentTypes).toContain('image/webp');
+    expect(legacyRule('dokumenKurikulum').contentTypes).toEqual([
+      'application/pdf',
+    ]);
   });
 });
 

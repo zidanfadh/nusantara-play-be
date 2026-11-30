@@ -44,7 +44,6 @@ describe('AppController', () => {
           auth: '/api/auth',
           users: '/api/users',
           daerah: '/api/daerah',
-          upload: '/api/upload',
           audit: '/api/audit',
         },
         documentation: 'See README.md for full API documentation',

@@ -637,10 +637,15 @@ describe('PROTService', () => {
       nama: 'Gasing',
       status,
       created_by: 'owner-1',
-      fotoKegiatan: ['https://bucket/foto-1.jpg'],
-      videoKegiatan: ['https://bucket/video-1.mp4'],
-      dokumenKurikulum: ['https://bucket/dok-1.pdf'],
-      peralatan: [{ nama: 'Gasing', fotoAlat: ['https://bucket/alat-1.jpg'] }],
+      fotoKegiatan: ['https://bucket/prot/foto-kegiatan/foto-1.jpg'],
+      videoKegiatan: ['https://bucket/prot/video-kegiatan/video-1.mp4'],
+      dokumenKurikulum: ['https://bucket/prot/dokumen-kurikulum/dok-1.pdf'],
+      peralatan: [
+        {
+          nama: 'Gasing',
+          fotoAlat: ['https://bucket/prot/foto-alat/alat-1.jpg'],
+        },
+      ],
     });
 
     type MediaCall = {
@@ -700,6 +705,16 @@ describe('PROTService', () => {
       mockProtRepository.save.mockImplementation((prot: PROT) =>
         Promise.resolve(prot),
       );
+      // Phase 33: our bucket is https://bucket/; no other PROT references the removed file.
+      mockStorageService.keyOf.mockImplementation(((url: string) =>
+        url.startsWith('https://bucket/')
+          ? url.slice('https://bucket/'.length)
+          : null) as never);
+      mockProtRepository.query = jest.fn(() => Promise.resolve([]));
+      mockProtRepository.metadata = {
+        tableName: 'prot',
+        findColumnWithPropertyName: (p: string) => ({ databaseName: p }),
+      };
     });
 
     describe.each(mediaCalls)('$name', ({ kind, call }) => {
@@ -775,6 +790,54 @@ describe('PROTService', () => {
     });
 
     describe.each(mediaCalls.filter((c) => c.kind === 'remove'))(
+      '$name (Phase 33: only own files are deleted)',
+      ({ call }) => {
+        it('deletes the key of our bucket, not the URL', async () => {
+          mockProtRepository.findOne.mockResolvedValue(
+            buildProt(PROTStatus.DRAFT),
+          );
+          await call(owner);
+          expect(mockStorageService.deleteFile).toHaveBeenCalledWith(
+            expect.stringMatching(/^prot\//),
+          );
+        });
+
+        it('keeps the object when another PROT (e.g. a published one) references it', async () => {
+          mockProtRepository.findOne.mockResolvedValue(
+            buildProt(PROTStatus.DRAFT),
+          );
+          (mockProtRepository.query as jest.Mock).mockResolvedValueOnce([
+            { '?column?': 1 },
+          ]);
+          await expect(call(owner)).resolves.toBeDefined();
+          expect(mockProtRepository.save).toHaveBeenCalledTimes(1);
+          expect(mockStorageService.deleteFile).not.toHaveBeenCalled();
+          const [sql, params] = (mockProtRepository.query as jest.Mock).mock
+            .calls[0] as [string, unknown[]];
+          expect(sql).toContain('id <> $1');
+          expect(params[0]).toBe('prot-1');
+        });
+
+        it('keeps the object of a foreign host, another bucket or another prefix', async () => {
+          for (const foreign of [
+            'https://other.s3.ap-southeast-2.amazonaws.com/prot/foto-kegiatan/x.jpg',
+            'https://bucket/images/avatars/x.png',
+            'pending/prot/another-record/x.jpg',
+          ]) {
+            const prot = buildProt(PROTStatus.DRAFT);
+            prot.fotoKegiatan = [foreign];
+            prot.videoKegiatan = [foreign];
+            prot.dokumenKurikulum = [foreign];
+            prot.peralatan[0].fotoAlat = [foreign];
+            mockProtRepository.findOne.mockResolvedValue(prot);
+            await expect(call(owner)).resolves.toBeDefined();
+          }
+          expect(mockStorageService.deleteFile).not.toHaveBeenCalled();
+        });
+      },
+    );
+
+    describe.each(mediaCalls.filter((c) => c.kind === 'remove'))(
       '$name (remove order)',
       ({ call }) => {
         it('saves the database before deleting the S3 object', async () => {
@@ -816,14 +879,19 @@ describe('PROTService', () => {
 
     it('removeFotoKegiatan removes the chosen URL and deletes that object', async () => {
       const prot = buildProt(PROTStatus.DRAFT);
-      prot.fotoKegiatan = ['https://bucket/a.jpg', 'https://bucket/b.jpg'];
+      prot.fotoKegiatan = [
+        'https://bucket/prot/foto-kegiatan/a.jpg',
+        'https://bucket/prot/foto-kegiatan/b.jpg',
+      ];
       mockProtRepository.findOne.mockResolvedValue(prot);
 
       const result = await service.removeFotoKegiatan('prot-1', 1, owner);
 
-      expect(result.fotoKegiatan).toEqual(['https://bucket/a.jpg']);
+      expect(result.fotoKegiatan).toEqual([
+        'https://bucket/prot/foto-kegiatan/a.jpg',
+      ]);
       expect(mockStorageService.deleteFile).toHaveBeenCalledWith(
-        'https://bucket/b.jpg',
+        'prot/foto-kegiatan/b.jpg',
       );
     });
 
@@ -836,7 +904,7 @@ describe('PROTService', () => {
 
       expect(result.peralatan[0].fotoAlat).toEqual([]);
       expect(mockStorageService.deleteFile).toHaveBeenCalledWith(
-        'https://bucket/alat-1.jpg',
+        'prot/foto-alat/alat-1.jpg',
       );
     });
   });

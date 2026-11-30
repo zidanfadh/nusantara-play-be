@@ -1,4 +1,5 @@
 import {
+  deletableProtObjectKey,
   isPendingKeyOf,
   mapProtMedia,
   normalizeIncomingBody,
@@ -136,5 +137,54 @@ describe('ProtMediaService.forViewer', () => {
     expect(out.fotoKegiatan).toEqual([
       'https://pub.example/prot/foto-kegiatan/z.jpg',
     ]);
+  });
+});
+
+describe('deletableProtObjectKey (Phase 33)', () => {
+  const OWN_BUCKET =
+    'https://nusantara-play-storage.s3.ap-southeast-2.amazonaws.com/';
+  // Our bucket only, like StorageService.keyOf (no `.amazonaws.com/` fallback).
+  const keyOf = (url: string) =>
+    url.startsWith(OWN_BUCKET) ? url.slice(OWN_BUCKET.length) : null;
+
+  it("allows the record's own private keys and published PROT files of our bucket", () => {
+    expect(deletableProtObjectKey(ID, OWN_KEY, keyOf)).toBe(OWN_KEY);
+    expect(deletableProtObjectKey(ID, PUBLIC_URL, keyOf)).toBe(
+      'prot/foto-kegiatan/a.jpg',
+    );
+  });
+
+  it("refuses another record's private key, other prefixes, other hosts and other buckets", () => {
+    expect(deletableProtObjectKey(ID, FOREIGN_KEY, keyOf)).toBeNull();
+    expect(
+      deletableProtObjectKey(
+        ID,
+        `${OWN_BUCKET}pending/prot/${OTHER}/c.jpg`,
+        keyOf,
+      ),
+    ).toBeNull();
+    expect(deletableProtObjectKey(ID, 'images/nfts/x.png', keyOf)).toBeNull();
+    expect(
+      deletableProtObjectKey(ID, `${OWN_BUCKET}images/avatars/x.png`, keyOf),
+    ).toBeNull();
+    expect(
+      deletableProtObjectKey(
+        ID,
+        'https://other-bucket.s3.ap-southeast-2.amazonaws.com/prot/foto-kegiatan/a.jpg',
+        keyOf,
+      ),
+    ).toBeNull();
+    expect(
+      deletableProtObjectKey(
+        ID,
+        'https://evil.example/prot/foto-kegiatan/a.jpg',
+        keyOf,
+      ),
+    ).toBeNull();
+    expect(
+      deletableProtObjectKey(ID, 'prot/../images/x.png', keyOf),
+    ).toBeNull();
+    expect(deletableProtObjectKey(ID, '', keyOf)).toBeNull();
+    expect(deletableProtObjectKey(ID, null, keyOf)).toBeNull();
   });
 });
