@@ -60,7 +60,8 @@ services:
   #   docker compose -f docker-compose.prod.yml --profile selfhosted-db up -d db
   # The API then uses DATABASE_HOST=db, DATABASE_PORT=5432, DATABASE_SSL=false.
   db:
-    image: postgres:15-alpine
+    # Default 15 (README). When moving data from Supabase, use the SAME major version as Supabase (RUNBOOK D).
+    image: postgres:${PG_SELFHOSTED_MAJOR:-15}-alpine
     profiles: ['selfhosted-db']
     restart: unless-stopped
     env_file:

@@ -1,0 +1,12 @@
+# /etc/logrotate.d/nusantara (Phase 31): logs written by the cron variant of the backup and by manual deploys
+# (scripts/deploy/deploy.sh ... 2>&1 | tee -a /var/log/nusantara/deploy.log). Container logs are rotated by
+# Docker (daemon.json / docker-compose.prod.yml: 10 MB x 5); nginx logs by Ubuntu's own /etc/logrotate.d/nginx.
+/var/log/nusantara/*.log {
+    weekly
+    rotate 12
+    compress
+    delaycompress
+    missingok
+    notifempty
+    create 0640 deploy deploy
+}

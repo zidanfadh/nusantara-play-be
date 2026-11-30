@@ -1,0 +1,8 @@
+# Disk space alert (Phase 31): scripts/deploy/disk-check.sh exits 1 (unit "failed") and logs to syslog when a
+# filesystem is 85 % full or more. Pair with whatever alerting watches failed units or the journal (RUNBOOK E.4).
+[Unit]
+Description=Nusantara Legacy disk space check
+
+[Service]
+Type=oneshot
+ExecStart=/opt/nusantara/app/scripts/deploy/disk-check.sh --limit 85

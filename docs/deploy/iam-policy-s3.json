@@ -1,0 +1,32 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "NusantaraApiObjectsOnly",
+      "Effect": "Allow",
+      "Action": [
+        "s3:PutObject",
+        "s3:PutObjectAcl",
+        "s3:DeleteObject"
+      ],
+      "Resource": "arn:aws:s3:::nusantara-play-storage/*"
+    },
+    {
+      "Sid": "UploadsMustBePublicReadOrPrivate",
+      "Effect": "Deny",
+      "Action": [
+        "s3:PutObject",
+        "s3:PutObjectAcl"
+      ],
+      "Resource": "arn:aws:s3:::nusantara-play-storage/*",
+      "Condition": {
+        "StringNotEqualsIfExists": {
+          "s3:x-amz-acl": [
+            "public-read",
+            "private"
+          ]
+        }
+      }
+    }
+  ]
+}

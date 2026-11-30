@@ -1,0 +1,121 @@
+# nginx site for the Nusantara Legacy API (Phase 31). Template: ${API_DOMAIN} and ${API_UPSTREAM} are filled in
+# by envsubst (scripts/deploy/server-bootstrap.sh / RUNBOOK B.3); every other "$" is an nginx variable.
+#   sudo API_DOMAIN=api.nusantaralegacy.org API_UPSTREAM=127.0.0.1:3000 \
+#     envsubst '${API_DOMAIN} ${API_UPSTREAM}' < nginx/api.conf.template > /etc/nginx/sites-available/nusantara-api.conf
+#   sudo nginx -t && sudo systemctl reload nginx
+# Needs the certificate first (nginx/api-http-only.conf.template + certbot certonly --webroot, RUNBOOK B.3).
+#
+# Client IP: Vercel calls this server for every browser request, so $remote_addr is a Vercel address. The API gets
+# the visitor's address from x-np-client-ip, which it trusts ONLY together with the matching x-np-proxy-secret
+# (src/common/http/client-ip.ts). nginx passes both headers through on purpose: it cannot tell Vercel from a direct
+# caller (Vercel's egress addresses are not a stable list), and a caller without the secret gains nothing because
+# the API ignores the header and removes it. The nginx limit below is therefore only a coarse flood guard per
+# connecting address; the per-visitor limits live in the API.
+
+limit_req_zone $binary_remote_addr zone=np_api_flood:10m rate=50r/s;
+limit_req_status 429;
+
+upstream nusantara_api {
+    server ${API_UPSTREAM};
+    keepalive 32;
+}
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name ${API_DOMAIN};
+    server_tokens off;
+
+    # Let's Encrypt renewals (certbot certonly --webroot -w /var/www/certbot).
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+        default_type text/plain;
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl http2; # "http2 on;" needs nginx >= 1.25.1; Ubuntu 24.04 ships 1.24
+    listen [::]:443 ssl http2;
+    server_name ${API_DOMAIN};
+    server_tokens off;
+
+    # ---- TLS (Mozilla "intermediate", certificates from certbot) ------------------------------------
+    ssl_certificate     /etc/letsencrypt/live/${API_DOMAIN}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/${API_DOMAIN}/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305;
+    ssl_prefer_server_ciphers off;
+    ssl_session_cache shared:np_tls:10m;
+    ssl_session_timeout 1d;
+    ssl_session_tickets off;
+
+    # ---- Security headers for a JSON API ------------------------------------------------------------
+    # The app (helmet) sets some of these too; hide its copies so every header appears exactly once.
+    proxy_hide_header Strict-Transport-Security;
+    proxy_hide_header X-Frame-Options;
+    proxy_hide_header X-Content-Type-Options;
+    proxy_hide_header Referrer-Policy;
+    proxy_hide_header Content-Security-Policy;
+    proxy_hide_header X-Powered-By;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Referrer-Policy "no-referrer" always;
+    add_header Content-Security-Policy "default-src 'none'; frame-ancestors 'none'" always;
+
+    # ---- Bodies and timeouts --------------------------------------------------------------------------
+    # The PROT form allows up to 10 files per request: videos 50 MB each (lib/prot/upload-rules.ts, Phase 26),
+    # so one request can reach 500 MB. Bodies above 1 MB are spooled to disk by nginx, not held in memory.
+    # The Vercel rewrite gives up after 120 s, so nothing here waits longer.
+    client_max_body_size 512m;
+    client_body_buffer_size 1m;
+    client_body_timeout 120s;
+    client_header_timeout 30s;
+    large_client_header_buffers 4 32k; # same-origin cookies (incl. Supabase sb-*) travel with every call
+    keepalive_timeout 65s;
+    send_timeout 120s;
+
+    # ---- Compression (JSON) ---------------------------------------------------------------------------
+    gzip on;
+    gzip_vary on;
+    gzip_proxied any;
+    gzip_min_length 1024;
+    gzip_comp_level 5;
+    gzip_types application/json application/problem+json text/plain;
+
+    access_log /var/log/nginx/nusantara-api.access.log;
+    error_log  /var/log/nginx/nusantara-api.error.log warn;
+
+    location / {
+        limit_req zone=np_api_flood burst=200 nodelay;
+
+        proxy_pass http://nusantara_api;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        # Overwrite (not append): the API trusts exactly one hop, this nginx.
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host $host;
+
+        proxy_connect_timeout 10s;
+        proxy_send_timeout 120s;
+        proxy_read_timeout 120s;
+    }
+
+    location = /api/health {
+        access_log off;
+        proxy_pass http://nusantara_api;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}

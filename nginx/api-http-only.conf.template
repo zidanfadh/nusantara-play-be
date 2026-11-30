@@ -1,0 +1,20 @@
+# FIRST-TIME ONLY (Phase 31): plain-HTTP site so certbot can get the first certificate for ${API_DOMAIN}.
+#   envsubst '${API_DOMAIN}' < nginx/api-http-only.conf.template > /etc/nginx/sites-available/nusantara-api.conf
+#   sudo nginx -t && sudo systemctl reload nginx
+#   sudo certbot certonly --webroot -w /var/www/certbot -d ${API_DOMAIN} --agree-tos -m <ops email> --no-eff-email
+# Then replace this file with nginx/api.conf.template (RUNBOOK B.3). DNS must already point at this server.
+server {
+    listen 80;
+    listen [::]:80;
+    server_name ${API_DOMAIN};
+    server_tokens off;
+
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+        default_type text/plain;
+    }
+
+    location / {
+        return 503;
+    }
+}

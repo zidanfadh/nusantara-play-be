@@ -1,0 +1,12 @@
+# Alternative to the systemd timers (Phase 31): sudo cp deploy/cron/nusantara.cron /etc/cron.d/nusantara
+# Times are UTC on a default Ubuntu server (02:30 WIB = 19:30 UTC).
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+NP_DEPLOY_ENV=/etc/nusantara/deploy.env
+
+# Daily backup
+30 19 * * * deploy /opt/nusantara/app/scripts/deploy/backup.sh --label daily >> /var/log/nusantara/backup.log 2>&1
+# Hourly disk check (logs "DISK ALERT" to syslog when a filesystem is 85 % full or more)
+0 * * * * root /opt/nusantara/app/scripts/deploy/disk-check.sh --limit 85 >/dev/null
+# Monthly: prune unused Docker build cache (images in use and the last 3 API images stay)
+0 20 1 * * root docker builder prune -f --filter until=720h >/dev/null 2>&1
