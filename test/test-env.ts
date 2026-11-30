@@ -37,10 +37,14 @@ export const TEST_ENV: Readonly<Record<string, string>> = {
   SUPABASE_ANON_KEY: 'test-placeholder-anon-key',
   SUPABASE_SERVICE_ROLE_KEY: 'test-placeholder-service-role-key',
   SUPABASE_JWT_SECRET: 'test-placeholder-jwt-secret',
+  // Phase 32: the local MinIO of `npm run storage:up` (docker-compose.dev.yml, profile "storage"), bucket
+  // nusantara-play-test; local-only credentials. Tests that need it check it first (test/minio.ts).
   AWS_REGION: 'ap-southeast-1',
-  AWS_ACCESS_KEY_ID: 'TESTPLACEHOLDERKEYID',
-  AWS_SECRET_ACCESS_KEY: 'test-placeholder-secret-access-key',
-  AWS_S3_BUCKET: 'test-placeholder-bucket',
+  AWS_ACCESS_KEY_ID: 'localminio',
+  AWS_SECRET_ACCESS_KEY: 'localminio-dev-only',
+  AWS_S3_BUCKET: 'nusantara-play-test',
+  S3_ENDPOINT: 'http://127.0.0.1:9000',
+  S3_FORCE_PATH_STYLE: 'true',
   USER_CREDENTIAL_EMAIL_ENABLED: 'false',
   // Phase 09: EMPTY, so a real EmailService (in an e2e file that does not use
   // createE2eApp's CapturingEmailService) never opens a connection; it only

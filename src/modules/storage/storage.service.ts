@@ -7,11 +7,19 @@ import {
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { randomUUID } from 'crypto';
+import {
+  keyFromUrl,
+  publicUrlFor,
+  s3ClientConfig,
+  type S3Location,
+} from './s3-location';
 
 @Injectable()
 export class StorageService {
   private s3Client: S3Client;
   private bucketName: string;
+  /** Bucket, region and the optional local endpoint (Phase 32, `s3-location.ts`). */
+  readonly location: S3Location;
 
   constructor(private configService: ConfigService) {
     const region = this.configService.get<string>('aws.region');
@@ -27,13 +35,17 @@ export class StorageService {
       );
     }
 
-    this.s3Client = new S3Client({
+    const endpoint = this.configService.get<string>('aws.s3Endpoint');
+    this.location = {
+      bucket: bucketName,
       region,
-      credentials: {
-        accessKeyId,
-        secretAccessKey,
-      },
-    });
+      endpoint: endpoint || undefined,
+      forcePathStyle:
+        this.configService.get<boolean>('aws.s3ForcePathStyle') === true,
+    };
+    this.s3Client = new S3Client(
+      s3ClientConfig(this.location, { accessKeyId, secretAccessKey }),
+    );
     this.bucketName = bucketName;
   }
 
@@ -60,9 +72,8 @@ export class StorageService {
 
     await this.s3Client.send(command);
 
-    // Return public URL
-    const region = this.configService.get<string>('aws.region');
-    return `https://${this.bucketName}.s3.${region}.amazonaws.com/${key}`;
+    // Return public URL (AWS: https://<bucket>.s3.<region>.amazonaws.com/<key>, unchanged; MinIO: endpoint form)
+    return publicUrlFor(this.location, key);
   }
 
   async deleteFile(fileUrl: string): Promise<void> {
@@ -113,8 +124,10 @@ export class StorageService {
   }
 
   private extractKeyFromUrl(url: string): string {
-    // Extract key from S3 URL
-    // Example: https://bucket.s3.region.amazonaws.com/folder/file.jpg -> folder/file.jpg
+    // Phase 32: our bucket's URL forms (AWS virtual-hosted, MinIO endpoint), query string ignored.
+    const key = keyFromUrl(this.location, url);
+    if (key) return key;
+    // Legacy fallback, unchanged: https://bucket.s3.region.amazonaws.com/folder/file.jpg -> folder/file.jpg
     const urlParts = url.split('.amazonaws.com/');
     if (urlParts.length < 2) {
       throw new BadRequestException('Invalid S3 URL');

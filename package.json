@@ -27,6 +27,8 @@
     "db:down": "docker compose -f docker-compose.dev.yml down",
     "db:reset": "ts-node src/scripts/db-reset.ts",
     "db:logs": "docker compose -f docker-compose.dev.yml logs -f postgres",
+    "storage:up": "docker compose -f docker-compose.dev.yml --profile storage up -d --wait minio && docker compose -f docker-compose.dev.yml --profile storage run --rm minio-init",
+    "storage:down": "docker compose -f docker-compose.dev.yml --profile storage stop minio",
     "db:setup": "ts-node -r tsconfig-paths/register src/scripts/db-local-setup.ts",
     "seed": "npm run db:setup",
     "auth:generate-keys": "ts-node src/modules/auth-core/scripts/generate-keys.ts",
