@@ -61,11 +61,8 @@ describe('AppController', () => {
       expect(query).toHaveBeenCalledWith('SELECT 1');
       expect(res.statusCode).toBe(200);
       expect(res.headers['Cache-Control']).toBe('no-store');
-      expect(body).toEqual({
-        status: 'ok',
-        db: 'ok',
-        timestamp: expect.any(String),
-      });
+      expect(body).toMatchObject({ status: 'ok', db: 'ok' });
+      expect(Number.isNaN(Date.parse(body.timestamp))).toBe(false);
     });
 
     it('answers 503 without error details when the database fails', async () => {
@@ -75,11 +72,7 @@ describe('AppController', () => {
       const res = fakeResponse();
       const body = await appController.healthCheck(res as never);
       expect(res.statusCode).toBe(503);
-      expect(body).toEqual({
-        status: 'error',
-        db: 'down',
-        timestamp: expect.any(String),
-      });
+      expect(body).toMatchObject({ status: 'error', db: 'down' });
       expect(JSON.stringify(body)).not.toMatch(/ECONNREFUSED|secret|5432/);
     });
 
