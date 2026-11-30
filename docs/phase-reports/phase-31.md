@@ -222,7 +222,8 @@ The rehearsal log is in section 8.3.
    Docker and about 30 minutes.
 4. **Client IP, frontend.**
    - Build the frontend (any mode) with `BACKEND_ORIGIN=http://localhost:3999`.
-   - Start the header echo from section 8.3 on port 3999.
+   - Start a header echo on port 3999:
+     `node -e "require('http').createServer((q,r)=>r.end(JSON.stringify(q.headers,null,1))).listen(3999)"`.
    - Run `VERCEL=1 NP_PROXY_SECRET=<32+ chars> npx next start -p 3001`.
    - `curl -H 'x-real-ip: 203.0.113.7' -H 'x-np-client-ip: 6.6.6.6' http://127.0.0.1:3001/backend-api/x` → the echo
      shows `x-np-client-ip: 203.0.113.7`.
