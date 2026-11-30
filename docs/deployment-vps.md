@@ -1,3 +1,7 @@
+> **Superseded (Phase 31).** Gunakan [docs/deploy/RUNBOOK.md](deploy/RUNBOOK.md) dan [docs/deploy/RINGKASAN-UNTUK-BOS.md](deploy/RINGKASAN-UNTUK-BOS.md).
+> Dokumen ini dari tim lama: daftar env-nya tidak lengkap (tanpa JWT, SMTP, TRUST_PROXY), memakai
+> `nginx/nginx.conf` yang sudah dihapus, dan tidak membuat cadangan sebelum migrasi. Disimpan hanya sebagai riwayat.
+
 # Deployment VPS dengan Nginx dan Docker Compose
 
 Dokumentasi lengkap untuk deploy backend Nusantara Play ke VPS menggunakan Nginx dan Docker Compose.
