@@ -26,10 +26,12 @@ variable plus a frontend redeploy, "Admin" = a manual action by an admin_kpoti a
 | 13 | 26 | No self-review, resubmit note | – (needs M1) | – | `NEXT_PUBLIC_PROT_RESUBMIT_NOTE=true`, `NEXT_PUBLIC_PROT_SELF_REVIEW_RULE=true` | – | V1 | Pakar creator → 403 on pick |
 | 14 | 29 | `login_locked` 429, `reason` on token errors | – | – | – | – | C | 5 wrong logins for a test email → 429 with `Retry-After` |
 | new | 31 | Client IP from Vercel, health with DB | – | `NP_PROXY_SECRET` (server AND Vercel) | `NP_PROXY_SECRET` (server-only on Vercel) | – | E + V1 | `GET /api/health` → `{"status":"ok","db":"ok"}`; throttle per visitor |
+| new | 32 | `media_uploads`, presign/confirm routes, private-until-published, legacy uploads on disk with lower limits | yes (1795400000000) | `UPLOAD_MODE` (default legacy), optional `UPLOAD_*`; the image sets `UPLOAD_SPOOL_DIR` | `NEXT_PUBLIC_UPLOAD_MODE` (default legacy) | AWS console: bucket policy, CORS, IAM (RUNBOOK D.2) | M5 + C, later U | Legacy upload of a photo works; `POST /api/uploads/presign` → 401 (404 with `uploads_disabled` while legacy) |
 | later | 29 | Switch the frontend login | – | – | `NEXT_PUBLIC_AUTH_MODE=local` | – | L (separate day) | Runbook part C |
 
-Steps: M = migrations (all four in one `migration:run`, before the new code starts), E = server env file, C = the new
-code itself, D = data fix, A = admin action, V = Vercel flags, L = login cutover.
+Steps: M = migrations (all five in one `migration:run`, before the new code starts), E = server env file, C = the new
+code itself, D = data fix, A = admin action, V = Vercel flags, L = login cutover, U = the upload switch (RUNBOOK D.2,
+its own day after B).
 
 ## 2. Migrations
 
@@ -44,6 +46,7 @@ NOT a production dump). **The production schema is NOT known**: no dump exists, 
 | 2 | `1795100000000-CreateSelfHostedAuthTables` | 07 | yes, except `users.supabase_user_id DROP NOT NULL` (explicitly allowed by Phase 07) | drops 3 tables; restores NOT NULL only if no user lacks a Supabase id | yes, Phase 07 and Phase 31 |
 | 3 | `1795200000000-CreateEmailAuthTokens` | 09 | yes (2 new tables) | drops both | yes, Phase 09 and Phase 31 |
 | 4 | `1795300000000-CreateRewardsLedger` | 15 | yes (4 tables, function, 2 triggers, index) | drops all of them | not recorded in the Phase 15 report; tested in the Phase 31 rehearsal |
+| 5 | `1795400000000-CreateMediaUploads` | 32 | yes (1 table `media_uploads`, 4 indexes, text + CHECK, FK to `users`) | drops the table | yes, Phase 32 (revert/run/revert/run on the dev DB; migrated = synchronized schema) |
 
 Requirements: `uuid_generate_v4()` (extension `uuid-ossp`; already used by older tables, and Supabase has it in
 schema `extensions`, which is on the search path there). All four use `IF NOT EXISTS`, so running one twice is a no-op.
@@ -68,6 +71,10 @@ Source: `src/config/*.ts`, `src/modules/**`. "Req" = the app needs it for that f
 | Name | Req | Example | Secret | Used in |
 |---|---|---|---|---|
 | `NODE_ENV` | yes | `production` | no | config, cookies (Secure default), logs |
+| `UPLOAD_MODE` | no (`legacy`) | `presigned` only after RUNBOOK D.2 step 1 | no | `config/uploads.config.ts` (Phase 32) |
+| `UPLOAD_PRESIGN_TTL_SECONDS`, `UPLOAD_VIEW_TTL_SECONDS`, `UPLOAD_MAX_PENDING_PER_USER`, `UPLOAD_LEGACY_MAX_REQUEST_MB` | no (600, 900, 30, 100) | – | no | same |
+| `UPLOAD_SPOOL_DIR` | set by `docker-compose.prod.yml` | `/var/spool/nusantara-uploads` | no | `storage/legacy-upload.ts` |
+| `S3_ENDPOINT`, `S3_FORCE_PATH_STYLE` | **never in production** (local MinIO only) | – | no | `config/aws.config.ts` |
 | `PORT` | no (3000) | `3000` | no | `main.ts` |
 | `APP_NAME` | no | `Nusantara Legacy` | no | app config, emails |
 | `TRUST_PROXY` | yes | `loopback, uniquelocal` | no | `common/http/trust-proxy.ts` |

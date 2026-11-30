@@ -70,8 +70,9 @@ Nothing can be deployed until these exist. Collect them **before** deploy day; c
 ### A.3 AWS key (least privilege)
 
 1. AWS console → IAM → Users → Create user `nusantara-api-prod` (no console access).
-2. Add an inline policy with the content of `docs/deploy/iam-policy-s3.json` (put/put-ACL/delete objects in
-   `nusantara-play-storage` only; uploads must be `public-read` or `private`; nothing else).
+2. Add an inline policy with the content of `docs/deploy/iam-policy-s3.json` (Phase 32: put/get/delete objects under
+   `pending/`, `prot/`, `images/`, `documents/`, `videos/`, put-ACL only for the legacy uploads (`public-read` or
+   `private`, never `public-read` under `pending/`), list the bucket so a missing object answers 404; nothing else).
 3. Create an access key ("Application running outside AWS"). Put it into `/etc/nusantara/api.env` only.
 4. Check the bucket: S3 → `nusantara-play-storage` → Permissions → Object Ownership must allow ACLs
    ("ACLs enabled"), because the API uploads with `ACL: public-read`. Do not change it if it already works.
@@ -518,12 +519,77 @@ Only if the owner decides (cost, control). The compose file already has the opti
    for at least a month.
 9. Afterwards the daily backups are the ONLY copy of the data: set up an off-server copy (E.3).
 
-### D.2 Private uploads until approval (Phase 26 option E): a future phase
+### D.2 Uploads (Phase 32): direct to storage, private until published
 
-Today every PROT upload is public from the moment it is uploaded (S3 `public-read`), even in DRAFT. The cure is a
-developer phase: upload to a private prefix, reviewers see files through short-lived signed URLs, publishing copies
-or re-ACLs the files to public, existing files are migrated. Needs: an IAM change (`s3:GetObject`, `s3:PutObjectAcl`
-on the new prefix), frontend changes, a migration of stored URLs. Not part of this runbook.
+Two switches, both OFF (`legacy`) by default, so the deploy in part B changes nothing about uploads:
+
+| Switch | Where | `legacy` (default) | `presigned` |
+|---|---|---|---|
+| `UPLOAD_MODE` | `/etc/nusantara/api.env` | `POST /api/uploads/*` answer 404 `uploads_disabled` | presign + confirm routes on |
+| `NEXT_PUBLIC_UPLOAD_MODE` | Vercel (build time) | the form posts files through the API (one file per request) | the browser posts files straight to S3 |
+
+The legacy routes keep working in both modes (they are the rollback). Legacy since Phase 32: files are spooled to the
+disk volume `nusantara-api-upload-spool` (never RAM), at most 2 videos / 100 MB per request (`UPLOAD_LEGACY_MAX_REQUEST_MB`),
+per field the same types and sizes as the form. Presigned: files land private under
+`pending/prot/<record id>/<uuid>.<ext>`; owners and reviewers see them through presigned GET URLs (15 minutes); publishing
+(ARSIP_NASIONAL) copies them to the existing public layout `prot/<folder>/<uuid>.<ext>` (the public URL format and the
+frontend's `remotePatterns` are unchanged); the Phase 25 REVISI route moves them back. Existing files are NOT moved
+(below).
+
+**1. Bucket configuration (AWS console, before any switch).** Approach: a **bucket policy** makes only the public
+prefixes readable (no per-object ACL in presigned mode, no `s3:PutObjectAcl` needed for it).
+
+- Permissions → Bucket policy: `docs/deploy/s3-bucket-policy.json` (anonymous `s3:GetObject` on `prot/*` and
+  `images/*` only; `pending/` stays private).
+- Permissions → Block public access (bucket settings):
+
+  | Setting | Value | Why |
+  |---|---|---|
+  | Block public access granted through new ACLs | **Off** while legacy mode may still be used | legacy uploads still send `ACL: public-read` (rollback path) |
+  | Block public access granted through any ACLs | **Off** for now | existing files (and `documents/`, `videos/`, avatars) may rely on their ACL |
+  | Block public access granted through new public bucket policies | **Off** | the bucket policy above is public by design |
+  | Block public and cross-account access through any public bucket policies | **Off** | same |
+
+  Later (after the optional migration below and once legacy uploads are retired) the two ACL settings can go **On** and
+  Object Ownership can become "Bucket owner enforced"; then remove `s3:PutObjectAcl` from the IAM policy.
+- Permissions → CORS: `docs/deploy/s3-cors.json` (origin `https://nusantaralegacy.org`; methods POST, PUT, GET, HEAD;
+  any request header; exposes ETag and Location). For a Vercel preview test add that preview's exact origin
+  temporarily, then remove it.
+- IAM: `docs/deploy/iam-policy-s3.json` (A.3). A presigned POST is signed with the API's key, so the browser's upload
+  is authorized by exactly that policy and the signed conditions (one key, one content type, a size range, 10 minutes).
+
+**2. Flip order** (one step at a time; check each before the next):
+
+1. Bucket configured (step 1). Check: `curl -sI https://nusantara-play-storage.s3.ap-southeast-2.amazonaws.com/pending/x`
+   → 403; an existing published photo URL → 200.
+2. Backend: `UPLOAD_MODE=presigned` in `/etc/nusantara/api.env`, `deploy.sh` (or restart). Check:
+   `curl -s -X POST https://api.nusantaralegacy.org/api/uploads/presign` → 401 (not 404). The site still uploads through
+   the legacy routes (Vercel unchanged).
+3. Vercel: a preview with `NEXT_PUBLIC_UPLOAD_MODE=presigned` (and its origin in the bucket CORS). As a kurator: create a
+   test DRAFT with a photo, a video and a PDF → the panel shows progress → the files open on the record (presigned
+   URLs) → an anonymous `curl -sI` of the plain S3 URL of `pending/prot/<id>/…` → 403. Delete the test record's files
+   with the edit form.
+4. Vercel Production: `NEXT_PUBLIC_UPLOAD_MODE=presigned`, redeploy. Verify once with a real record: publish → the public
+   URLs answer 200 and the `pending/` copies are gone (`aws s3 ls s3://nusantara-play-storage/pending/prot/<id>/` empty).
+5. **Rollback**: set `NEXT_PUBLIC_UPLOAD_MODE=legacy` (redeploy), then `UPLOAD_MODE=legacy`. Files already uploaded
+   privately stay private and keep working for owners and reviewers (the API still presigns views in legacy mode);
+   publishing still moves them. Nothing in the database has to change.
+
+**3. Does the Vercel rewrite cap request bodies?** Only matters for legacy mode (in presigned mode file bytes never pass
+Vercel). After the new backend is deployed, from any machine:
+`head -c 20000000 /dev/zero | curl -s -o /dev/null -D - -X POST --data-binary @- https://<preview or prod>/backend-api/health`
+An answer from the backend (404, `Cannot POST`, no `x-vercel-error` header) means 20 MB passed the rewrite; a 413 with
+`x-vercel-error` (for example `FUNCTION_PAYLOAD_TOO_LARGE`) means Vercel caps it. Repeat with 60000000 (one 50 MB video
+plus framing). The request is a harmless POST to a GET-only route. If Vercel caps below 50 MB, keep presigned mode on.
+
+**4. Optional later: migrate existing public files.** Not done in Phase 32. Existing published files stay public under
+`prot/…` (the hidden-media denylist still applies to them). A later phase could move the files of records that are NOT
+published (DRAFT, DIKURASI, DIVERIFIKASI, REVISI, uploaded before Phase 32) to `pending/`, rewrite their stored URLs to
+keys and insert `media_uploads` rows (`is_public` false), so they become private until published. Do it with a backup,
+a dry run listing every key, and an idempotent script.
+
+**Cleanup:** the daily 03:15 job also deletes unconfirmed uploads older than 24 h (object + `media_uploads` row) and
+spool files older than 1 h; it logs only counts (`docker compose logs api | grep "Upload cleanup"`).
 
 ---
 
