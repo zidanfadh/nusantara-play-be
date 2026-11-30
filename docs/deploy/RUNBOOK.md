@@ -692,6 +692,11 @@ rotates them weekly.
   `restore.sh --file <dump> --target-env /etc/nusantara/api.env --clean --allow-production` (asks you to type
   `RESTORE PRODUCTION`), start with `deploy.sh --tag <current>`. Decide with the owner first: everything written after
   that backup is lost.
+  **Limitation (Phase 33 rehearsal):** `--clean` drops only the objects that are IN the dump. Restoring a backup taken
+  BEFORE a deploy over a database where that deploy's migrations created new tables (for example the pre-deploy backup
+  after B.4: `media_uploads` has a foreign key to `users`) fails with "cannot drop ... because other objects depend on
+  it"; the restore runs in one transaction, so nothing changes (exit 3). In that case restore into an EMPTY database
+  (as in the drill above) and point `DATABASE_*` at it, or ask a developer; do not drop tables by hand.
 
 ### E.4 Disk
 
