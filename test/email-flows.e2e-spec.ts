@@ -274,9 +274,11 @@ describe('Email verification and password reset (e2e, Phase 09)', () => {
     const second = await c.register(address.toUpperCase()).expect(201);
     expect(second.body).toEqual(REGISTER_RESPONSE);
     await flows.whenIdle();
+    // Phase 33: both emails are sent by independent background tasks, so their order is not defined (this
+    // assertion used to fail now and then on the order). Exactly one of each kind.
     const kinds = email.to(address).map((m) => m.kind);
-    expect(kinds).toEqual(['verification', 'account_exists']);
-    const exists = email.to(address)[1];
+    expect([...kinds].sort()).toEqual(['account_exists', 'verification']);
+    const exists = email.to(address).find((m) => m.kind === 'account_exists')!;
     expect(exists.subject).toBe('Akun Nusantara Play Anda sudah ada');
     expect(exists.text).toContain('http://localhost:3001/login');
     expect(exists.text).not.toContain('token=');
