@@ -28,7 +28,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as dotenv from 'dotenv';
-import { DataSource, QueryRunner } from 'typeorm';
+import { DataSource, QueryRunner, getMetadataArgsStorage } from 'typeorm';
 import { PostgresConnectionOptions } from 'typeorm/driver/postgres/PostgresConnectionOptions';
 import { buildDataSourceOptions } from '../config/data-source-options';
 import { SeedKecamatanKelurahanDesa1740500100000 } from '../migrations/1740500100000-SeedKecamatanKelurahanDesa';
@@ -143,10 +143,40 @@ export function buildLocalSetupOptions(
     key === 'DATABASE_NAME' && setup.database ? setup.database : env[key];
   return {
     ...buildDataSourceOptions(getEnv),
+    entities: loadEntityClasses(),
     synchronize: false,
     migrationsRun: false,
     logging: false,
   };
+}
+
+/**
+ * Every entity class under `src/modules`, loaded through paths spelled like THIS file's path (Phase 33). TypeORM's glob
+ * returns `D:\...` even when the process runs from a lower-case `d:\...` working directory, while this script's own
+ * imports (User, PROT, ...) keep the lower-case spelling; Node then loads each entity module twice and the seed failed
+ * with "this.subQuery is not a function" (Phase 13 finding). Requiring the files relative to `__dirname` gives the same
+ * module instances as the static imports, whatever the drive letter's case.
+ */
+type EntityClass = abstract new (...args: never[]) => unknown;
+
+export function loadEntityClasses(): EntityClass[] {
+  const root = path.resolve(__dirname, '..');
+  const extension = path.extname(__filename); // .ts under ts-node, .js when compiled
+  const files = fs.globSync(`modules/**/*.entity${extension}`, { cwd: root });
+  const tables = () =>
+    new Set(getMetadataArgsStorage().tables.map((t) => t.target));
+  const classes: EntityClass[] = [];
+  for (const file of files.sort()) {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const exported = require(path.join(root, file)) as Record<string, unknown>;
+    const known = tables();
+    for (const value of Object.values(exported)) {
+      if (typeof value === 'function' && known.has(value)) {
+        classes.push(value as EntityClass);
+      }
+    }
+  }
+  return classes;
 }
 
 export async function setupLocalDatabase(
