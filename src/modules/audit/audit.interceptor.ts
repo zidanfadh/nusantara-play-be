@@ -8,6 +8,7 @@ import { Observable } from 'rxjs';
 import { tap } from 'rxjs/operators';
 import { AuditService } from './audit.service';
 import { redactSecrets } from './redact';
+import { clientIpOf } from '../../common/http/client-ip';
 
 @Injectable()
 export class AuditInterceptor implements NestInterceptor {
@@ -15,7 +16,8 @@ export class AuditInterceptor implements NestInterceptor {
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<any> {
     const request = context.switchToHttp().getRequest();
-    const { user, method, url, ip, body } = request;
+    const { user, method, url, body } = request;
+    const ip = clientIpOf(request) ?? undefined;
     const userAgent = request.get('user-agent') || '';
 
     // Determine action based on HTTP method

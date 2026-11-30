@@ -7,6 +7,7 @@ import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import { applyTrustProxy } from './common/http/trust-proxy';
+import { clientIpMiddleware } from './common/http/client-ip';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
@@ -17,6 +18,10 @@ async function bootstrap() {
   // Which proxies may set X-Forwarded-For (default "loopback": a host nginx
   // on the same machine). req.ip feeds the per-IP rate limit (P3).
   applyTrustProxy(app, configService.get<string>('TRUST_PROXY'));
+
+  // Client IP behind Vercel (Phase 31): x-np-client-ip counts only with the matching
+  // x-np-proxy-secret; both headers are removed here, before anything reads them.
+  app.use(clientIpMiddleware(configService.get<string>('NP_PROXY_SECRET')));
 
   // Security headers with Helmet
   app.use(helmet());

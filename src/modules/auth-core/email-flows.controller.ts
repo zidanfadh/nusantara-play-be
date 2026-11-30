@@ -11,6 +11,7 @@ import {
 import { Throttle } from '@nestjs/throttler';
 import type { Request } from 'express';
 import { Public } from '../../common/decorators/public.decorator';
+import { clientIpOf } from '../../common/http/client-ip';
 import { AuthErrorFilter } from './auth-error.filter';
 import {
   EmailOnlyDto,
@@ -59,7 +60,7 @@ export class EmailFlowsController {
     @Body() dto: EmailOnlyDto,
     @Req() req: Request,
   ): typeof RESEND_VERIFICATION_RESPONSE {
-    this.flows.requestVerification(dto.email, req.ip ?? null);
+    this.flows.requestVerification(dto.email, clientIpOf(req));
     return RESEND_VERIFICATION_RESPONSE;
   }
 
@@ -71,7 +72,7 @@ export class EmailFlowsController {
     @Body() dto: EmailOnlyDto,
     @Req() req: Request,
   ): typeof FORGOT_PASSWORD_RESPONSE {
-    this.flows.requestPasswordReset(dto.email, req.ip ?? null);
+    this.flows.requestPasswordReset(dto.email, clientIpOf(req));
     return FORGOT_PASSWORD_RESPONSE;
   }
 

@@ -16,6 +16,7 @@ import type { Request, Response } from 'express';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
 import { CsrfGuard } from '../../common/guards/csrf.guard';
+import { clientIpOf } from '../../common/http/client-ip';
 import { User } from '../users/entities/user.entity';
 import {
   clearAuthCookies,
@@ -56,7 +57,7 @@ export interface SessionResponse {
 }
 
 function metaOf(req: Request): RefreshTokenMeta {
-  return { userAgent: req.get('user-agent') ?? null, ip: req.ip ?? null };
+  return { userAgent: req.get('user-agent') ?? null, ip: clientIpOf(req) };
 }
 
 /**
@@ -83,7 +84,7 @@ export class LocalAuthController {
     @Body() dto: RegisterDto,
     @Req() req: Request,
   ): Promise<typeof REGISTER_RESPONSE> {
-    await this.auth.register(dto, req.ip ?? null);
+    await this.auth.register(dto, clientIpOf(req));
     return REGISTER_RESPONSE;
   }
 

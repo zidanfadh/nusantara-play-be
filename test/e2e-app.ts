@@ -12,10 +12,13 @@ import cookieParser from 'cookie-parser';
 import { AppModule } from '../src/app.module';
 import { HttpExceptionFilter } from '../src/common/filters/http-exception.filter';
 import { applyTrustProxy } from '../src/common/http/trust-proxy';
+import { clientIpMiddleware } from '../src/common/http/client-ip';
 import { EmailService } from '../src/modules/notifications/email.service';
 import { CapturingEmailService } from './capturing-email';
 
-export async function createE2eApp(): Promise<{
+export async function createE2eApp(
+  options: { proxySecret?: string } = {},
+): Promise<{
   app: NestExpressApplication;
   moduleRef: TestingModule;
   email: CapturingEmailService;
@@ -29,6 +32,7 @@ export async function createE2eApp(): Promise<{
     .compile();
   const app = moduleRef.createNestApplication<NestExpressApplication>();
   applyTrustProxy(app, undefined);
+  app.use(clientIpMiddleware(options.proxySecret));
   app.use(cookieParser());
   app.useGlobalPipes(
     new ValidationPipe({
