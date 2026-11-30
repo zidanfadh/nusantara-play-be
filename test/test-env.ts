@@ -45,6 +45,8 @@ export const TEST_ENV: Readonly<Record<string, string>> = {
   AWS_S3_BUCKET: 'nusantara-play-test',
   S3_ENDPOINT: 'http://127.0.0.1:9000',
   S3_FORCE_PATH_STYLE: 'true',
+  // Phase 32: the presigned flow is on in the tests (the legacy routes work in both modes).
+  UPLOAD_MODE: 'presigned',
   USER_CREDENTIAL_EMAIL_ENABLED: 'false',
   // Phase 09: EMPTY, so a real EmailService (in an e2e file that does not use
   // createE2eApp's CapturingEmailService) never opens a connection; it only

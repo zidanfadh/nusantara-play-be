@@ -25,6 +25,7 @@ import { MarketplaceModule } from './modules/marketplace/marketplace.module';
 import { NftsModule } from './modules/nfts/nfts.module';
 import { StatsModule } from './modules/stats/stats.module';
 import { RewardsModule } from './modules/rewards/rewards.module';
+import { UploadsModule } from './modules/uploads/uploads.module';
 
 // Guards
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
@@ -62,6 +63,7 @@ import { UserThrottlerGuard } from './common/guards/user-throttler.guard';
     MarketplaceModule,
     NftsModule,
     StatsModule,
+    UploadsModule, // direct-to-storage uploads (Phase 32)
     RewardsModule, // Phase 15: XP and Points ledger
   ],
   controllers: [AppController],

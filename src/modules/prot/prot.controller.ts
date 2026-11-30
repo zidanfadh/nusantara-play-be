@@ -27,11 +27,21 @@ import { Public } from '../../common/decorators/public.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { User, UserRole } from '../users/entities/user.entity';
 import { AuditInterceptor } from '../audit/audit.interceptor';
+import { ProtMediaService, type MediaViewer } from './prot-media.service';
+import type { PROT } from './entities/prot.entity';
 
 @Controller('prot')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class PROTController {
-  constructor(private readonly protService: PROTService) {}
+  constructor(
+    private readonly protService: PROTService,
+    private readonly media: ProtMediaService,
+  ) {}
+
+  /** Phase 32: every PROT response goes through this (private keys → presigned GET for owners/reviewers only). */
+  private view<T extends PROT>(prot: T, viewer: MediaViewer): Promise<T> {
+    return this.media.forViewer(prot, viewer);
+  }
 
   @Post()
   @Roles(UserRole.KURATOR_DAERAH, UserRole.ADMIN_KPOTI, UserRole.PAKAR)
@@ -40,19 +50,23 @@ export class PROTController {
     @Body() createPROTDto: CreatePROTDto,
     @CurrentUser() user: User,
   ) {
-    return this.protService.create(createPROTDto, user);
+    return this.view(await this.protService.create(createPROTDto, user), user);
   }
 
   @Get()
   @Public()
   async findAll(@Query() query: QueryPROTDto, @CurrentUser() user?: User) {
-    return this.protService.findAll(query, user);
+    const result = await this.protService.findAll(query, user);
+    return {
+      ...result,
+      data: await this.media.manyForViewer(result.data, user),
+    };
   }
 
   @Get(':id')
   @Public()
   async findOne(@Param('id') id: string, @CurrentUser() user?: User) {
-    return this.protService.findOneForRead(id, user);
+    return this.view(await this.protService.findOneForRead(id, user), user);
   }
 
   @Patch(':id')
@@ -63,7 +77,10 @@ export class PROTController {
     @Body() updatePROTDto: UpdatePROTDto,
     @CurrentUser() user: User,
   ) {
-    return this.protService.update(id, updatePROTDto, user.id, user.role);
+    return this.view(
+      await this.protService.update(id, updatePROTDto, user.id, user.role),
+      user,
+    );
   }
 
   @Put(':id')
@@ -74,7 +91,10 @@ export class PROTController {
     @Body() updatePROTDto: UpdatePROTDto,
     @CurrentUser() user: User,
   ) {
-    return this.protService.update(id, updatePROTDto, user.id, user.role);
+    return this.view(
+      await this.protService.update(id, updatePROTDto, user.id, user.role),
+      user,
+    );
   }
 
   @Delete(':id')
@@ -95,7 +115,10 @@ export class PROTController {
     if (!files || files.length === 0) {
       throw new BadRequestException('No files provided');
     }
-    return this.protService.addFotoKegiatan(id, files, user);
+    return this.view(
+      await this.protService.addFotoKegiatan(id, files, user),
+      user,
+    );
   }
 
   @Post(':id/video-kegiatan')
@@ -109,7 +132,10 @@ export class PROTController {
     if (!files || files.length === 0) {
       throw new BadRequestException('No files provided');
     }
-    return this.protService.addVideoKegiatan(id, files, user);
+    return this.view(
+      await this.protService.addVideoKegiatan(id, files, user),
+      user,
+    );
   }
 
   @Delete(':id/foto-kegiatan/:index')
@@ -120,7 +146,10 @@ export class PROTController {
     @Param('index', ParseIntPipe) index: number,
     @CurrentUser() user: User,
   ) {
-    return this.protService.removeFotoKegiatan(id, index, user);
+    return this.view(
+      await this.protService.removeFotoKegiatan(id, index, user),
+      user,
+    );
   }
 
   @Delete(':id/video-kegiatan/:index')
@@ -131,7 +160,10 @@ export class PROTController {
     @Param('index', ParseIntPipe) index: number,
     @CurrentUser() user: User,
   ) {
-    return this.protService.removeVideoKegiatan(id, index, user);
+    return this.view(
+      await this.protService.removeVideoKegiatan(id, index, user),
+      user,
+    );
   }
 
   @Post(':id/dokumen-kurikulum')
@@ -145,7 +177,10 @@ export class PROTController {
     if (!files || files.length === 0) {
       throw new BadRequestException('No files provided');
     }
-    return this.protService.addDokumenKurikulum(id, files, user);
+    return this.view(
+      await this.protService.addDokumenKurikulum(id, files, user),
+      user,
+    );
   }
 
   @Delete(':id/dokumen-kurikulum/:index')
@@ -156,7 +191,10 @@ export class PROTController {
     @Param('index', ParseIntPipe) index: number,
     @CurrentUser() user: User,
   ) {
-    return this.protService.removeDokumenKurikulum(id, index, user);
+    return this.view(
+      await this.protService.removeDokumenKurikulum(id, index, user),
+      user,
+    );
   }
 
   @Post(':id/peralatan/:peralatanIndex/foto-alat')
@@ -171,7 +209,10 @@ export class PROTController {
     if (!files || files.length === 0) {
       throw new BadRequestException('No files provided');
     }
-    return this.protService.addFotoAlat(id, peralatanIndex, files, user);
+    return this.view(
+      await this.protService.addFotoAlat(id, peralatanIndex, files, user),
+      user,
+    );
   }
 
   @Delete(':id/peralatan/:peralatanIndex/foto-alat/:fotoIndex')
@@ -183,7 +224,15 @@ export class PROTController {
     @Param('fotoIndex', ParseIntPipe) fotoIndex: number,
     @CurrentUser() user: User,
   ) {
-    return this.protService.removeFotoAlat(id, peralatanIndex, fotoIndex, user);
+    return this.view(
+      await this.protService.removeFotoAlat(
+        id,
+        peralatanIndex,
+        fotoIndex,
+        user,
+      ),
+      user,
+    );
   }
 
   @Post(':id/submit-kurasi')
@@ -194,7 +243,10 @@ export class PROTController {
     @CurrentUser() user: User,
     @Body() submitDto: SubmitKurasiDto,
   ) {
-    return this.protService.submitKurasi(id, user.id, submitDto.catatan);
+    return this.view(
+      await this.protService.submitKurasi(id, user.id, submitDto.catatan),
+      user,
+    );
   }
 
   @Post(':id/resubmit')
@@ -206,10 +258,13 @@ export class PROTController {
     // Phase 26: optional note, like submit-kurasi (the route had no body before; an empty body still works).
     @Body() submitDto: SubmitKurasiDto,
   ) {
-    return this.protService.resubmitAfterRevisi(
-      id,
-      user.id,
-      submitDto?.catatan,
+    return this.view(
+      await this.protService.resubmitAfterRevisi(
+        id,
+        user.id,
+        submitDto?.catatan,
+      ),
+      user,
     );
   }
 }

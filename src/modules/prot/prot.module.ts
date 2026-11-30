@@ -6,6 +6,8 @@ import { VerifikasiController } from './verifikasi.controller';
 import { VerifikasiService } from './verifikasi.service';
 import { AdminProtController } from './admin-prot.controller';
 import { ProtAdminService } from './prot-admin.service';
+import { ProtMediaService } from './prot-media.service';
+import { MediaUpload } from '../storage/entities/media-upload.entity';
 import { PROT } from './entities/prot.entity';
 import { Verifikasi } from './entities/verifikasi.entity';
 import { VerifikasiQueue } from './entities/verifikasi-queue.entity';
@@ -18,7 +20,13 @@ import { BlockchainModule } from '../blockchain/blockchain.module';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([PROT, Verifikasi, VerifikasiQueue, AuditLog]),
+    TypeOrmModule.forFeature([
+      PROT,
+      Verifikasi,
+      VerifikasiQueue,
+      AuditLog,
+      MediaUpload,
+    ]),
     StorageModule,
     DaerahModule,
     AuditModule,
@@ -26,7 +34,12 @@ import { BlockchainModule } from '../blockchain/blockchain.module';
     BlockchainModule,
   ],
   controllers: [PROTController, VerifikasiController, AdminProtController],
-  providers: [PROTService, VerifikasiService, ProtAdminService],
-  exports: [PROTService, VerifikasiService],
+  providers: [
+    PROTService,
+    VerifikasiService,
+    ProtAdminService,
+    ProtMediaService,
+  ],
+  exports: [PROTService, VerifikasiService, ProtMediaService],
 })
 export class PROTModule {}

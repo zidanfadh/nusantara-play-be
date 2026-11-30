@@ -22,14 +22,37 @@ import { VerifikasiQueue } from './entities/verifikasi-queue.entity';
 import { User, UserRole } from '../users/entities/user.entity';
 import { AuditLog } from '../audit/entities/audit-log.entity';
 import { AUDIT_SELF_REVIEW_OVERRIDE, checkSelfReview } from './self-review';
+import { normalizeIncomingBody, protMediaValues } from './prot-media';
+import { isObjectKey } from '../storage/s3-location';
 
 /** The fields of the acting user that the edit rules need. */
-type ActingUser = Pick<User, 'id' | 'role'>;
+export type ActingUser = Pick<User, 'id' | 'role'>;
 
 const EDITABLE_STATUSES: readonly PROTStatus[] = [
   PROTStatus.DRAFT,
   PROTStatus.REVISI,
 ];
+
+/**
+ * The edit rules for a PROT and its media (B1; Phase 32 also uses them for presigned uploads): only the owner or
+ * admin_kpoti (ForbiddenException), and only while the status is DRAFT or REVISI (BadRequestException).
+ */
+export function assertCanEditProtMedia(
+  prot: Pick<PROT, 'created_by' | 'status'>,
+  user: ActingUser,
+): void {
+  if (user.role !== UserRole.ADMIN_KPOTI && prot.created_by !== user.id) {
+    throw new ForbiddenException(
+      'Anda tidak memiliki akses untuk edit PROT ini',
+    );
+  }
+
+  if (!EDITABLE_STATUSES.includes(prot.status)) {
+    throw new BadRequestException(
+      `PROT dengan status ${prot.status} tidak bisa diedit`,
+    );
+  }
+}
 
 @Injectable()
 export class PROTService {
@@ -71,8 +94,14 @@ export class PROTService {
       }
     }
 
+    // Phase 32: a new record holds no private keys, so none may come in with the body.
+    const body = normalizeIncomingBody(
+      createPROTDto as unknown as Record<string, unknown>,
+      new Set<string>(),
+      (url) => this.storageService.keyOf(url),
+    ) as unknown as CreatePROTDto;
     const prot = this.protRepository.create({
-      ...createPROTDto,
+      ...body,
       created_by: user.id,
       status: PROTStatus.DRAFT, // Explicit default
     });
@@ -321,7 +350,20 @@ export class PROTService {
       } as CreatePROTDto);
     }
 
-    Object.assign(prot, updatePROTDto);
+    // Phase 32: view URLs of the record's own private files become their keys again; foreign keys are dropped.
+    const existingKeys = new Set(
+      protMediaValues(prot)
+        .map((m) => m.value)
+        .filter(isObjectKey),
+    );
+    Object.assign(
+      prot,
+      normalizeIncomingBody(
+        updatePROTDto as unknown as Record<string, unknown>,
+        existingKeys,
+        (url) => this.storageService.keyOf(url),
+      ),
+    );
     return this.protRepository.save(prot);
   }
 
@@ -337,17 +379,7 @@ export class PROTService {
    * this BEFORE any S3 upload or delete.
    */
   private assertCanEditMedia(prot: PROT, user: ActingUser): void {
-    if (user.role !== UserRole.ADMIN_KPOTI && prot.created_by !== user.id) {
-      throw new ForbiddenException(
-        'Anda tidak memiliki akses untuk edit PROT ini',
-      );
-    }
-
-    if (!EDITABLE_STATUSES.includes(prot.status)) {
-      throw new BadRequestException(
-        `PROT dengan status ${prot.status} tidak bisa diedit`,
-      );
-    }
+    assertCanEditProtMedia(prot, user);
   }
 
   /**

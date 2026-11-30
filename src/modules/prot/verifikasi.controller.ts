@@ -20,6 +20,18 @@ import { PROTService } from './prot.service';
 import { VerifikasiReviewDto } from './dto/verifikasi-review.dto';
 import { PublishProtDto } from './dto/publish-prot.dto';
 import { User, UserRole } from '../users/entities/user.entity';
+import { ProtMediaService, type MediaViewer } from './prot-media.service';
+import type { PROT } from './entities/prot.entity';
+
+/** Queue rows carry their PROT; Phase 32 resolves its media for the reviewer like every PROT response. */
+async function withViewableProt<Q extends { prot?: PROT | null }>(
+  media: ProtMediaService,
+  row: Q,
+  viewer: MediaViewer,
+): Promise<Q> {
+  if (!row?.prot) return row;
+  return { ...row, prot: await media.forViewer(row.prot, viewer) };
+}
 
 @Controller('verifikasi')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -27,7 +39,20 @@ export class VerifikasiController {
   constructor(
     private readonly verifikasiService: VerifikasiService,
     private readonly protService: PROTService,
+    private readonly media: ProtMediaService,
   ) {}
+
+  private async viewQueue<R extends { data: Array<{ prot?: PROT | null }> }>(
+    result: R,
+    viewer: MediaViewer,
+  ): Promise<R> {
+    return {
+      ...result,
+      data: await Promise.all(
+        result.data.map((row) => withViewableProt(this.media, row, viewer)),
+      ),
+    };
+  }
 
   // PAKAR & ADMIN ENDPOINTS (Admin can also access Pakar endpoints)
 
@@ -39,11 +64,14 @@ export class VerifikasiController {
     @Query('limit', new DefaultValuePipe(20), ParseIntPipe) limit: number,
     @Query('provinsi') provinsi?: string,
   ) {
-    return this.verifikasiService.getAvailableQueue(
-      page,
-      limit,
+    return this.viewQueue(
+      await this.verifikasiService.getAvailableQueue(
+        page,
+        limit,
+        user,
+        provinsi,
+      ),
       user,
-      provinsi,
     );
   }
 
@@ -54,7 +82,10 @@ export class VerifikasiController {
     @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
     @Query('limit', new DefaultValuePipe(20), ParseIntPipe) limit: number,
   ) {
-    return this.verifikasiService.getMyQueue(user.id, page, limit);
+    return this.viewQueue(
+      await this.verifikasiService.getMyQueue(user.id, page, limit),
+      user,
+    );
   }
 
   @Post('queue/:queueId/pick')
@@ -64,7 +95,11 @@ export class VerifikasiController {
     @Param('queueId') queueId: string,
     @CurrentUser() user: User,
   ) {
-    return this.verifikasiService.pickFromQueue(queueId, user.id, user);
+    return withViewableProt(
+      this.media,
+      await this.verifikasiService.pickFromQueue(queueId, user.id, user),
+      user,
+    );
   }
 
   @Post('queue/:queueId/release')
@@ -74,7 +109,11 @@ export class VerifikasiController {
     @Param('queueId') queueId: string,
     @CurrentUser() user: User,
   ) {
-    return this.verifikasiService.releaseFromQueue(queueId, user.id);
+    return withViewableProt(
+      this.media,
+      await this.verifikasiService.releaseFromQueue(queueId, user.id),
+      user,
+    );
   }
 
   @Post(':protId/review')
@@ -109,10 +148,13 @@ export class VerifikasiController {
     @CurrentUser() user: User,
     @Body() publishDto: PublishProtDto,
   ) {
-    return this.protService.publishToArsipNasional(protId, user.id, {
-      role: user.role,
-      overrideReason: publishDto.selfReviewOverrideReason,
-    });
+    return this.media.forViewer(
+      await this.protService.publishToArsipNasional(protId, user.id, {
+        role: user.role,
+        overrideReason: publishDto.selfReviewOverrideReason,
+      }),
+      user,
+    );
   }
 
   @Get('stats')

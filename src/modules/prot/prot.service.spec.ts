@@ -52,6 +52,7 @@ describe('PROTService', () => {
   const mockStorageService = {
     uploadFile: jest.fn(),
     deleteFile: jest.fn(),
+    keyOf: jest.fn(() => null),
   };
 
   beforeEach(async () => {

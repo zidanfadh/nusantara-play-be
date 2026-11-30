@@ -4,10 +4,15 @@ import {
   S3Client,
   PutObjectCommand,
   DeleteObjectCommand,
+  GetObjectCommand,
+  HeadObjectCommand,
+  CopyObjectCommand,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { createPresignedPost } from '@aws-sdk/s3-presigned-post';
 import { randomUUID } from 'crypto';
 import {
+  isObjectKey,
   keyFromUrl,
   publicUrlFor,
   s3ClientConfig,
@@ -77,8 +82,10 @@ export class StorageService {
   }
 
   async deleteFile(fileUrl: string): Promise<void> {
-    // Extract key from URL
-    const key = this.extractKeyFromUrl(fileUrl);
+    // Extract key from URL (Phase 32: a stored object key is used as is)
+    const key = isObjectKey(fileUrl)
+      ? fileUrl
+      : this.extractKeyFromUrl(fileUrl);
 
     const command = new DeleteObjectCommand({
       Bucket: this.bucketName,
@@ -98,6 +105,109 @@ export class StorageService {
     });
 
     return getSignedUrl(this.s3Client, command, { expiresIn });
+  }
+
+  // ---- Phase 32: direct-to-storage uploads (keys, never file bytes in the API) ----
+
+  /** Public URL of a key (only keys under a public prefix answer it anonymously). */
+  publicUrl(key: string): string {
+    return publicUrlFor(this.location, key);
+  }
+
+  /** Key of a URL in our bucket (presigned or public), or null. */
+  keyOf(url: string): string | null {
+    return keyFromUrl(this.location, url);
+  }
+
+  /**
+   * A presigned POST for exactly one key: the content type is fixed, the size must be within [1, maxBytes], no ACL
+   * field (the object is private; the bucket policy decides what is public), expiry `expiresSeconds` (<= 600).
+   */
+  async presignPost(
+    key: string,
+    contentType: string,
+    maxBytes: number,
+    expiresSeconds: number,
+  ): Promise<{ url: string; fields: Record<string, string> }> {
+    return createPresignedPost(this.s3Client, {
+      Bucket: this.bucketName,
+      Key: key,
+      Conditions: [
+        ['eq', '$key', key],
+        ['eq', '$Content-Type', contentType],
+        ['content-length-range', 1, maxBytes],
+      ],
+      Fields: { 'Content-Type': contentType },
+      Expires: expiresSeconds,
+    });
+  }
+
+  /** A presigned GET (owners and reviewers of unpublished records), at most 15 minutes. */
+  async presignGet(key: string, expiresSeconds: number): Promise<string> {
+    return getSignedUrl(
+      this.s3Client,
+      new GetObjectCommand({ Bucket: this.bucketName, Key: key }),
+      { expiresIn: Math.min(expiresSeconds, 900) },
+    );
+  }
+
+  /** Size and content type of an object, or null when it does not exist. */
+  async head(
+    key: string,
+  ): Promise<{ size: number; contentType: string } | null> {
+    try {
+      const out = await this.s3Client.send(
+        new HeadObjectCommand({ Bucket: this.bucketName, Key: key }),
+      );
+      return {
+        size: Number(out.ContentLength ?? 0),
+        contentType: (out.ContentType ?? '').toLowerCase(),
+      };
+    } catch (error) {
+      const e = error as {
+        name?: string;
+        $metadata?: { httpStatusCode?: number };
+      };
+      if (e?.name === 'NotFound' || e?.$metadata?.httpStatusCode === 404) {
+        return null;
+      }
+      throw error;
+    }
+  }
+
+  /** The first `length` bytes of an object (ranged GET). */
+  async readStart(key: string, length: number): Promise<Uint8Array> {
+    const out = await this.s3Client.send(
+      new GetObjectCommand({
+        Bucket: this.bucketName,
+        Key: key,
+        Range: `bytes=0-${length - 1}`,
+      }),
+    );
+    if (!out.Body) return new Uint8Array();
+    return out.Body.transformToByteArray();
+  }
+
+  /** Server-side copy inside the bucket (no bytes through the API). No ACL: the bucket policy decides. */
+  async copy(sourceKey: string, targetKey: string): Promise<void> {
+    await this.s3Client.send(
+      new CopyObjectCommand({
+        Bucket: this.bucketName,
+        Key: targetKey,
+        CopySource: `${this.bucketName}/${sourceKey
+          .split('/')
+          .map(encodeURIComponent)
+          .join('/')}`,
+        MetadataDirective: 'COPY',
+      }),
+    );
+  }
+
+  /** Deletes a key; deleting a missing key succeeds (S3 semantics), so it is safe to retry. */
+  async deleteKey(key: string): Promise<void> {
+    await this.s3Client.send(
+      new DeleteObjectCommand({ Bucket: this.bucketName, Key: key }),
+    );
   }
 
   private validateFile(file: Express.Multer.File): void {
