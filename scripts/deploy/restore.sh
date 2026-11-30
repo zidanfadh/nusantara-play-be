@@ -76,13 +76,19 @@ fi
 clean_args=""
 (( CLEAN )) && clean_args="--clean --if-exists"
 run pg_client "$image" "$target_envf" 'psql -X -q -v ON_ERROR_STOP=1 -d "$NP_DB" -c "CREATE EXTENSION IF NOT EXISTS \"uuid-ossp\""'
+# pg_restore turns the archive into SQL inside the client container and psql applies it in ONE transaction
+# (all or nothing). "CREATE SCHEMA public" / "COMMENT ON SCHEMA public" are dropped: the target always has a
+# public schema (pg_dump --schema=public writes them, and they would fail there).
+restore_cmd="pg_restore -f - --no-owner --no-privileges $clean_args \
+  | sed -e '/^CREATE SCHEMA public;\$/d' -e '/^COMMENT ON SCHEMA public IS /d' \
+  | psql -X -q -v ON_ERROR_STOP=1 --single-transaction -d \"\$NP_DB\" > /dev/null"
 if [[ "$DRY_RUN" == "1" ]]; then
-  log "[dry-run] pg_restore --single-transaction --exit-on-error --no-owner --no-privileges $clean_args < $FILE"
+  log "[dry-run] $restore_cmd < $FILE"
   exit 0
 fi
-log "pg_restore (one transaction) ..."
-pg_client "$image" "$target_envf" \
-  "pg_restore -d \"\$NP_DB\" --single-transaction --exit-on-error --no-owner --no-privileges $clean_args" < "$plain"
+log "restoring (one transaction) ..."
+pg_client "$image" "$target_envf" "set -o pipefail 2>/dev/null || true
+$restore_cmd" < "$plain"
 log "restore finished"
 
 counts="${FILE%.dump*}.counts.tsv"

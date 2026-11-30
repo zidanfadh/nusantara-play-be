@@ -85,7 +85,12 @@ fi
 
 # ---- 5. read-only migration check ---------------------------------------------------------------------
 set +e
-"$SCRIPT_DIR/migrate-check.sh" --image "nusantara-api:$TAG"
+if [[ "$DRY_RUN" == "1" ]] && ! docker image inspect "nusantara-api:$TAG" >/dev/null 2>&1; then
+  log "[dry-run] image not built, so only the schema state is shown"
+  "$SCRIPT_DIR/migrate-check.sh" --schema-only
+else
+  "$SCRIPT_DIR/migrate-check.sh" --image "nusantara-api:$TAG"
+fi
 rc=$?
 set -e
 (( rc == 0 )) || die "migrate-check refused (exit $rc); the running API was not touched" 2

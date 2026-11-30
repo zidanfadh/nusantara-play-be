@@ -83,7 +83,7 @@ if [[ -n "$BACKUP_GPG_RECIPIENT" ]]; then
 fi
 (cd "$BACKUP_DIR" && sha256sum "$(basename "$final")" > "$base.sha256")
 chmod 600 "$final" "$base.counts.tsv" "$base.sha256"
-log "written: $final ($(du -h "$final" | cut -f1), $entries tables with data)"
+log "written: $final ($(du -h "$final" | cut -f1), $entries tables in the archive)"
 
 # 5. Retention: delete backups older than BACKUP_RETENTION_DAYS, but always keep the newest 3.
 if (( PRUNE == 1 )) && (( BACKUP_RETENTION_DAYS > 0 )); then

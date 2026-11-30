@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # migrate-check.sh (Phase 31): shows the database schema state and the pending migrations, READ-ONLY.
 #
-#   scripts/deploy/migrate-check.sh --image nusantara-api:<tag> [--env-file FILE]
+#   scripts/deploy/migrate-check.sh --image nusantara-api:<tag> [--env-file FILE] [--schema-only]
 #
 # Every query runs with default_transaction_read_only=on; nothing is created or changed (the TypeORM CLI is NOT
 # used here, because "migration:show" creates the migrations table when it is missing).
@@ -18,6 +18,7 @@ NP_SCRIPT=migrate-check
 BASELINE_MIGRATION="${BASELINE_MIGRATION:-EnableRlsOnPublicTables1776051967117}"
 IMAGE=""
 ENV_FILE="$API_ENV_FILE"
+SCHEMA_ONLY=0   # --schema-only: print the schema state and the recorded migrations, no image needed
 
 usage() { sed -n '2,13p' "$0"; exit "${1:-0}"; }
 while [[ $# -gt 0 ]]; do
@@ -25,12 +26,13 @@ while [[ $# -gt 0 ]]; do
     --image) IMAGE="$2"; shift 2 ;;
     --env-file) ENV_FILE="$2"; shift 2 ;;
     --baseline) BASELINE_MIGRATION="$2"; shift 2 ;;
+    --schema-only) SCHEMA_ONLY=1; shift ;;
     -h|--help) usage 0 ;;
     *) die "unknown argument: $1 (see --help)" ;;
   esac
 done
 [[ -n "$IMAGE" ]] || IMAGE="nusantara-api:$(state_get current)"
-[[ "$IMAGE" != "nusantara-api:" ]] || die "--image is required (no current deployment recorded)"
+[[ "$IMAGE" != "nusantara-api:" || "$SCHEMA_ONLY" == 1 ]] || die "--image is required (no current deployment recorded)"
 need docker
 
 trap cleanup_db_env EXIT
@@ -42,6 +44,15 @@ log "database client image: $pg_image"
 echo "== Schema state (read-only) =="
 state="$(pg_readonly "$pg_image" "$envf" "$(cat "$SCRIPT_DIR/sql/schema-state.sql")")"
 printf '%s\n' "$state" | sed 's/^/  /'
+
+if (( SCHEMA_ONLY )); then
+  if grep -q $'^migrations_table	present$' <<<"$state"; then
+    echo; echo "== Migrations recorded in the database =="
+    pg_readonly "$pg_image" "$envf" "SELECT name FROM migrations ORDER BY timestamp, id" | sed 's/^/  /'
+  fi
+  echo; echo "(--schema-only: pending migrations not computed; they need the image)"
+  exit 0
+fi
 
 # Migrations shipped in the image: dist/migrations/<timestamp>-<Name>.js -> TypeORM name <Name><timestamp>.
 mapfile -t shipped < <(docker run --rm --entrypoint sh "$IMAGE" -c 'ls /app/dist/migrations/' \

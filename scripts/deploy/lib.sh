@@ -37,7 +37,7 @@ export API_ENV_FILE DB_ENV_FILE
 
 log()  { printf '%s [%s] %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${NP_SCRIPT:-deploy}" "$*" >&2; }
 warn() { log "WARNING: $*"; }
-die()  { log "ERROR: $*"; exit "${2:-1}"; }
+die()  { log "ERROR: $1"; exit "${2:-1}"; }
 
 # Runs a command that CHANGES something; in dry-run mode only prints it.
 run() {
