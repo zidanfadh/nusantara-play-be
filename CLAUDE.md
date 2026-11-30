@@ -11,8 +11,9 @@ games and sports (PROT). Features JWT auth (self-hosted RS256 tokens since Phase
 tokens still accepted), TypeORM + PostgreSQL, RBAC,
 blockchain anchoring on Polygon (deprioritized), and AWS S3 file storage.
 
-Other things in this repo: `blockchain/` (a separate Hardhat project with its own `package.json`),
-`nginx/nginx.conf`, `Dockerfile`, `docker-compose.prod.yml`, `docs/`.
+Other things in this repo: `blockchain/` (a separate Hardhat project with its own `package.json`), `docs/`, and since
+Phase 31 the deployment kit: `Dockerfile`, `docker/entrypoint.sh`, `docker-compose.prod.yml`, `.env.production.example`,
+`nginx/*.conf.template`, `scripts/deploy/`, `deploy/` (timers, cron, logrotate) and `docs/deploy/` (RUNBOOK, inventory).
 
 ## Commands
 
@@ -31,6 +32,17 @@ npm run db:up               # Start local PostgreSQL 15 (docker-compose.dev.yml)
 npm run db:setup            # Local schema (entities) + migration baseline + daerah + DEMO seed; local _dev/_test DBs only. npm run seed = alias
 npm run auth:generate-keys  # Print a NEW RS256 key pair, key id and the matching .env lines (writes nothing to disk)
 npm run rewards:reconcile   # Recompute reward balances and levels from reward_ledger; report only. -- --fix rewrites them (Phase 15)
+```
+
+Deployment (Phase 31; on a SERVER, see docs/deploy/RUNBOOK.md; every script has --help and --dry-run):
+
+```bash
+scripts/deploy/deploy.sh [--dry-run]        # build, backup, read-only migrate-check, migrations, switch, health, auto-rollback
+scripts/deploy/migrate-check.sh --image nusantara-api:<tag>   # read-only schema state + pending migrations (exit 2 = stop)
+scripts/deploy/backup.sh --label <name>     # pg_dump + row counts + sha256 (+ GPG), retention
+scripts/deploy/restore.sh --file <dump> --target-env <env file of an EMPTY database>
+scripts/deploy/smoke.sh --base https://api.nusantaralegacy.org   # read-only checks from outside
+docker build -t nusantara-api:<tag> .       # the production image (entrypoint: serve | migrate | migrate-show | migrate-revert | reconcile | generate-keys)
 ```
 
 ## Git Workflow
@@ -193,6 +205,8 @@ with the default `publik` role (JIT sync).
 - `filters/` — `HttpExceptionFilter` for consistent error responses; logs only name, message and stack of unexpected errors (never the whole exception object)
 - `serializers/user-shape.ts` — `toPublicUser()` (public user shape) and `stripPrivateUserFields()` (Phase 06)
 - `http/trust-proxy.ts` — Express `trust proxy` from `TRUST_PROXY`
+- `http/client-ip.ts` (Phase 31) — `clientIpMiddleware` (installed in `main.ts` and `test/e2e-app.ts`): `x-np-client-ip` counts only with the matching `x-np-proxy-secret` (= `NP_PROXY_SECRET`, constant-time, a single plain IP), otherwise `req.ip`; both headers are removed. Read the IP ONLY through `clientIpOf(req)` (throttler tracker, audit rows, refresh-token metadata, register, email flows), never from `req.ip` or the headers directly.
+- `GET /api/health` (`app.controller.ts`, Phase 31): 200 `{status: "ok", db: "ok", timestamp}` when `SELECT 1` answers within 2 s, else 503 `{status: "error", db: "down"}`; no versions, `Cache-Control: no-store`. Used by the Docker HEALTHCHECK, `deploy.sh` and monitoring.
 - Global guards, in this order (`app.module.ts`, `APP_GUARD` with `useExisting`): `JwtAuthGuard`, then `UserThrottlerGuard` (100 requests / 60 s, tracked per user id when logged in, per `req.ip` otherwise). The order matters: the throttler needs `req.user`.
 
 **Database schema has two sources**:
@@ -227,6 +241,7 @@ They overlap (both create e.g. `verifikasi_status` and `verifikasi`) and cannot 
 
 Loaded by `@nestjs/config` from `.env.local`, then `.env` (`src/config/config.module.ts`).
 
+- Client IP behind Vercel (Phase 31): `NP_PROXY_SECRET` (secret, at least 32 characters, the same value as `NP_PROXY_SECRET` in Vercel; shorter = ignored with a warning; empty = `x-np-client-ip` never trusted)
 - App: `NODE_ENV`, `PORT`, `APP_NAME`, `FRONTEND_URLS` (comma-separated CORS origins; falls back to `FRONTEND_URL`), `TRUST_PROXY` (Express `trust proxy`, default `loopback`; `"true"`/`"false"`, a hop count, or names/addresses/subnets such as `loopback, uniquelocal`; never `true`) (Phase 06)
 - Database: `DATABASE_URL` (takes precedence) or `DATABASE_HOST` (default `localhost`), `DATABASE_PORT` (5432), `DATABASE_USER` (`postgres`), `DATABASE_PASSWORD`, `DATABASE_NAME` (`nusantara_play`); `DATABASE_SSL` (`'true'` = SSL with `rejectUnauthorized: false`). One builder, `src/config/data-source-options.ts`, is used by both the app (`src/database/database.module.ts`) and the migration CLI (`src/config/typeorm.config.ts`, which also loads `.env.local` then `.env`). The CLI alone still accepts the deprecated `DB_HOST`, `DB_PORT`, `DB_USERNAME`, `DB_PASSWORD`, `DB_DATABASE`, `DB_SSL` as a per-variable fallback and prints one warning; the app ignores `DB_*`. (`src/config/database.config.ts` still registers the same values under `database.*`, but nothing reads them any more.)
 - Supabase: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`; `SUPABASE_JWT_SECRET` and `SUPABASE_JWT_PUBLIC_KEY_JWK` are read into config but not used for token validation
@@ -236,7 +251,7 @@ Loaded by `@nestjs/config` from `.env.local`, then `.env` (`src/config/config.mo
 - Email: `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `USER_CREDENTIAL_EMAIL_ENABLED` (only for admin-created credentials; the Phase 09 auth emails need just `SMTP_HOST` + `SMTP_FROM`). Local: Mailpit (`SMTP_HOST=127.0.0.1`, `SMTP_PORT=1025`, no user/password, `SMTP_SECURE=false`)
 - Blockchain: `BLOCKCHAIN_RPC_URL`, `BLOCKCHAIN_PRIVATE_KEY`, `BLOCKCHAIN_CONTRACT_ADDRESS`, `BLOCKCHAIN_NETWORK`
 
-`.env.example` lists all of the above with placeholders (Phase 02; `TRUST_PROXY` since Phase 06; auth vars since Phase 07; cookie/CSRF/lockout vars since Phase 08; `APP_PUBLIC_URL` and the link lifetimes since Phase 09; `POINTS_HOLD_DAYS` since Phase 15, also in `.env.local.example`). `RATE_LIMIT_TTL` and `RATE_LIMIT_MAX` were removed from it: the code never read them (the throttler is hard-coded to 100 requests / 60 s in `app.module.ts`). Node version: `.nvmrc` (24).
+`.env.production.example` (Phase 31) is the server template with production values and every variable; `.env.example` lists all of the above with placeholders (Phase 02; `TRUST_PROXY` since Phase 06; auth vars since Phase 07; cookie/CSRF/lockout vars since Phase 08; `APP_PUBLIC_URL` and the link lifetimes since Phase 09; `POINTS_HOLD_DAYS` since Phase 15, also in `.env.local.example`). `RATE_LIMIT_TTL` and `RATE_LIMIT_MAX` were removed from it: the code never read them (the throttler is hard-coded to 100 requests / 60 s in `app.module.ts`). Node version: `.nvmrc` (24).
 
 ## Current direction
 
@@ -432,6 +447,13 @@ Loaded by `@nestjs/config` from `.env.local`, then `.env` (`src/config/config.mo
      the legend is collapsible), and the login hint reads "Lupa kata sandi atau punya akun lama? Atur kata sandi baru
      lewat email." (local mode). Performance equal to Phase 28 (A/B). Details in the frontend CLAUDE.md "Paper map
      tuning, Krakatau, film scene 5, landscape phones (Phase 30)".
+   - Deploy preparation (Phase 31; nothing deployed): one runbook for whoever gets server access
+     (`nusantara-play-be/docs/deploy/RUNBOOK.md`, a one-page Indonesian summary for the boss next to it), a production
+     container setup, deploy/backup/restore scripts rehearsed end to end on a local copy of the production baseline,
+     and the visitor's IP behind Vercel (section "Deployment (Phase 31)"). Small frontend fixes: the login hint opens
+     the plain `/forgot-password`, which now says "Punya akun dari sistem lama? Langkah ini juga berlaku untukmu."
+     (`?legacy=1` still works), Krakatau's islet also on the 2d tier (decorative), the 2d tier on desktop keeps the
+     reward HUD off the Aceh flag (`frameTop`), and a test in both repos that every source file is valid UTF-8.
 10. Real rewards, part 1 (Phase 15, backend only): `nusantara-play-be/src/modules/rewards/`. `RewardsService` is the
     ONLY code that changes XP and Points. Every change is one transaction: `pg_advisory_xact_lock` per user, server-built
     idempotency keys (`PROVINCE_ENTER:{userId}:{provinsiKode}`, `PROT_VIEW:{userId}:{protId}`,
@@ -466,6 +488,44 @@ Loaded by `@nestjs/config` from `.env.local`, then `.env` (`src/config/config.mo
     A later phase may add rewards for games, but only through server-verified results
     (item 10: browser-reported results never give Points, and a game result reported by the browser is not proof).
 
+## Deployment (Phase 31)
+
+Nothing is deployed yet; nobody has server, database, AWS or DNS access. When access arrives, follow
+**`nusantara-play-be/docs/deploy/RUNBOOK.md`** (English, for whoever deploys: access checklist, deploy day with a check
+and a rollback per step, login cutover, optional database move, operations) and give the boss
+`nusantara-play-be/docs/deploy/RINGKASAN-UNTUK-BOS.md`. `docs/deploy/INVENTORY.md` has every pending item, migration and
+env var in tables. `docs/deployment-vps.md` (old team) is superseded.
+
+- **Image and stack**: `Dockerfile` (node 24 bookworm-slim, non-root `node`, production dependencies only, HEALTHCHECK;
+  `docker/entrypoint.sh` commands `serve`, `migrate`, `migrate-show`, `migrate-revert`, `reconcile`, `generate-keys`),
+  `docker-compose.prod.yml` (tagged image `nusantara-api:<UTC time>-<sha>`, read-only filesystem, no capabilities,
+  limits for a 2 vCPU / 4 GB VPS, log rotation, port on 127.0.0.1 only, optional PostgreSQL behind the profile
+  `selfhosted-db`). Secrets only in `/etc/nusantara/api.env` on the server (template `.env.production.example`).
+- **Health**: `GET /api/health` = 200 `{"status":"ok","db":"ok"}` only when `SELECT 1` answers within 2 s, else 503;
+  no versions, no hosts, `Cache-Control: no-store`.
+- **Scripts** (`nusantara-play-be/scripts/deploy/`, bash, `set -euo pipefail`, `--dry-run`, shellcheck clean):
+  `deploy.sh` (lock → build → backup → read-only `migrate-check.sh` → migrations with the new image while the old API
+  serves → switch → health → automatic rollback to the previous tag; migrations are never reverted automatically),
+  `backup.sh` (pg_dump -Fc of `public` with the client version of the server, row counts, sha256, optional GPG,
+  retention), `restore.sh` (one transaction, refuses the production database without `--allow-production` and a typed
+  confirmation, compares row counts), `migrate-check.sh` (exit 2 = unknown schema, stop), `smoke.sh` (read-only checks
+  from outside), `server-bootstrap.sh` (Ubuntu 24.04: Docker, ufw 22/80/443, unattended upgrades, `deploy` user,
+  key-only SSH with a lockout guard), `disk-check.sh`. Timers, cron, logrotate and `deploy.env.example` in `deploy/`;
+  nginx templates in `nginx/` (`api.conf.template`, `api-http-only.conf.template`; the old `nginx/nginx.conf` for the
+  dead kpoti.id host was removed); least-privilege S3 policy `docs/deploy/iam-policy-s3.json`.
+- **Rehearsal** (Phase 31 report, section 8): a local database at the production baseline (the four post-baseline
+  migrations reverted from a `db:setup` database), `deploy.sh` end to end (4 migrations, healthy), `smoke.sh` 16/16,
+  automatic rollback after a crashing release, backup → restore into fresh databases (plain and GPG) with identical row
+  counts, the nginx template with TLS in front, and next start → nginx → API for the client IP. The production schema
+  itself is still unknown: `migrate-check.sh` decides on the day.
+- **Client IP behind Vercel**: the frontend middleware runs for `/backend-api` too (no session check, no redirect),
+  always removes incoming `x-np-client-ip` / `x-np-proxy-secret` and, on Vercel with `NP_PROXY_SECRET` (server-only,
+  ≥ 32 characters), sets them (`x-np-client-ip` from Vercel's `x-real-ip`; `lib/http/backend-proxy-headers.ts`). The
+  backend (`src/common/http/client-ip.ts`, installed in `main.ts`) uses `x-np-client-ip` only when the secret matches
+  (constant-time, single plain IP), else `req.ip` (TRUST_PROXY), and removes both headers; the throttler tracker,
+  audit rows, refresh-token metadata, register and the email flows use `clientIpOf()`. nginx passes both headers on
+  purpose (it cannot tell Vercel from a direct caller; the secret makes a forged header harmless).
+
 ## Deployment facts
 
 - Frontend: Vercel. **The product uses only https://nusantaralegacy.org** (owner decision, Phase 10). `nusantaravirtual.org` is
@@ -476,144 +536,60 @@ Loaded by `@nestjs/config` from `.env.local`, then `.env` (`src/config/config.mo
   `https://www.nusantaralegacy.org` and `https://www.nusantaravirtual.org` fail with a certificate error in browsers
   (fix in the Vercel domain settings). All domains point to the same Vercel IP.
 - Production database: PostgreSQL, most likely on Supabase. Never connect to it from a dev machine.
-- Production backend: **confirmed** (Phase 01) at `https://api.nusantaralegacy.org` (API under `/api`; IP 103.235.72.203, nginx/1.24.0 on Ubuntu in front of the NestJS app). The live frontend bundle has `NEXT_PUBLIC_BACKEND_API_URL=https://api.nusantaralegacy.org/api` baked in. Hosting provider of that server is unknown. `nginx/nginx.conf` in this repo still uses `server_name api-nusantaraplay.kpoti.id`, which no longer resolves, so the repo nginx config does not match production.
+- Production backend: **confirmed** (Phase 01) at `https://api.nusantaralegacy.org` (API under `/api`; IP 103.235.72.203, nginx/1.24.0 on Ubuntu in front of the NestJS app). The live frontend bundle has `NEXT_PUBLIC_BACKEND_API_URL=https://api.nusantaralegacy.org/api` baked in. Hosting provider of that server is unknown. The repo's old `nginx/nginx.conf` (`server_name api-nusantaraplay.kpoti.id`, which no longer resolves) was removed in Phase 31; `nginx/api.conf.template` is the new site, and production's real nginx config is still unknown (RUNBOOK A.4 records it read-only first).
 - Production backend CORS: its allowlist contains `https://nusantaravirtual.org` but **not** `nusantaralegacy.org` (Phase 03: `Access-Control-Allow-Origin` is returned only for `Origin: https://nusantaravirtual.org`). **Nobody currently has access to that server**, so its CORS config, nginx config and env cannot be changed or inspected.
 - Browser → backend: browser calls go to the same-origin path `/backend-api/*`, which a Vercel rewrite (frontend `next.config.ts`) proxies to `https://api.nusantaralegacy.org/api/*` (Phase 03). Server-side calls (server components, route handlers) go directly to `NEXT_PUBLIC_BACKEND_API_URL`.
 - Local development database: PostgreSQL 15 in Docker (`nusantara-play-be/docker-compose.dev.yml`, container `nusantara-dev-db`, `127.0.0.1:5432`), databases `nusantara_play_dev` and `nusantara_play_test` (Phase 05). See "Local development".
 
 ### Pending deployment (backend, not yet on the production server)
 
-Nobody has access to the production backend server yet. These backend changes are merged-ready but
-NOT deployed. Frontend changes reach production through Vercel and are not listed here.
+Nobody has access to the production backend server yet. Frontend changes reach production through Vercel and are not
+listed here unless they wait for the backend. **Do them in this order, following `docs/deploy/RUNBOOK.md`** (section in
+brackets); `docs/deploy/INVENTORY.md` section 1 has the same list as a table with the verification of each item.
+`deploy.sh` runs the migrations (steps 3 to 6) before the new code starts; every one only adds objects
+(`IF NOT EXISTS`), the old code ignores them, every `down()` was tested (Phase 31 rehearsal).
 
-**Order matters: run the migration on the production database BEFORE the new backend code starts.**
-The new `VerifikasiQueue` entity selects `verifikasi_queue.catatan_kurator`; old code ignores the
-column, so running the migration first is safe for the old code too.
-
-1. Migration `1795000000000-AddCatatanKuratorToVerifikasiQueue` (Phase 06, B7): adds one nullable
-   `text` column `verifikasi_queue.catatan_kurator` (`ADD COLUMN IF NOT EXISTS`; down drops it).
-2. Set `TRUST_PROXY` in the server env (Phase 06, P3). Default `loopback` fits Nest running directly on
-   the host behind a host nginx. If production runs `docker-compose.prod.yml` (Nest in Docker, port
-   published on `127.0.0.1:3000`), the peer is the Docker bridge gateway, so use `loopback, uniquelocal`.
-3. Phase 06 backend fixes (all in the same release):
-   - B1: PROT media routes (add/remove foto/video kegiatan, dokumen kurikulum, foto alat) check owner or
-     admin_kpoti and status DRAFT/REVISI before any S3 call; removes save the DB before deleting from S3;
-     media routes are audited.
-   - B7: `POST /prot/:id/submit-kurasi` stores `catatan` as `catatan_kurator` on the queue entry; queue
-     endpoints return it.
-   - B4: race-safe marketplace stock (conditional UPDATEs in `create()` and `batalkan()`).
-   - B5: race-safe verification queue claim/release (conditional UPDATEs).
-   - P1: public endpoints return only the public user shape (events list/featured/detail, calendar
-     item detail); other users' records lose `supabase_user_id` and `last_login_at`.
-   - P2: no personal data in logs (PROT findAll, exception filter, SMTP errors); audit_log no longer
-     stores passwords from `POST /auth/change-password`.
-   - P3: rate limit per user id (anonymous per IP) and `trust proxy` from `TRUST_PROXY`.
-   - P4: `avatar_url` must be an https URL of max 500 characters (null or empty clears it).
-4. Migration `1795100000000-CreateSelfHostedAuthTables` (Phase 07): makes `users.supabase_user_id`
-   nullable (unique constraint kept) and creates `user_credentials`, `refresh_tokens`, `auth_identities`
-   (`IF NOT EXISTS`; down drops the tables and restores NOT NULL only if no user lacks a Supabase id).
-   Run it before the Phase 07 code starts; the old code is unaffected by it.
-5. Self-hosted auth env (Phase 07): `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY`, `JWT_KEY_ID`, `JWT_ISSUER`,
-   `JWT_AUDIENCE`, optionally `ACCESS_TOKEN_TTL_SECONDS`, `REFRESH_TOKEN_TTL_DAYS`,
-   `REFRESH_REUSE_GRACE_SECONDS`, `AUTH_ACCEPT_SUPABASE_TOKENS` (keep `true`). Generate the key pair ON the
-   server (`npm run auth:generate-keys`); never reuse dev or test keys; never commit the private key.
-   Without these vars the Phase 07 backend still starts and behaves as before (local auth disabled).
-6. Phase 08 (no migration; `npm ci` installs the new dependency `cookie-parser`): self-hosted register, login,
-   refresh, logout, logout-all and local change-password endpoints, refresh cookies, CSRF check, lockout,
-   `JwtAuthGuard` runs once per request, unused `JwtModule` removed. Env on the server:
-   - `JWT_ISSUER=https://api.nusantaralegacy.org`, `JWT_AUDIENCE=nusantara-play` (owner decision; part of item 5).
-   - `AUTH_COOKIE_PATH=/backend-api/auth` (the default; may be omitted). `AUTH_COOKIE_SECURE` unset (true because
-     `NODE_ENV=production`; check that the server really runs with `NODE_ENV=production`, otherwise set `true`).
-   - `FRONTEND_ORIGIN_PATTERNS` empty, unless login must work on Vercel preview deployments (then a full-match regex
-     for the preview host names of the frontend project).
-   - `LOGIN_MAX_FAILED=5`, `LOGIN_LOCK_MINUTES=15` (the defaults; may be omitted).
-   - **`FRONTEND_URLS` must contain `https://nusantaralegacy.org`**: the CSRF check compares the browser's `Origin` with
-     it, and the production allowlist currently lacks nusantaralegacy.org (Deployment facts), so refresh/logout would
-     answer 403. See item 9 for the final value.
-   - Before the frontend switches to these endpoints, verify on a Vercel preview that the `/backend-api` rewrite
-     forwards `Origin`, `Cookie` and `X-Requested-With` and passes `Set-Cookie` back unchanged.
-7. audit_log cleanup (Phase 06 finding, still open): production `audit_log.changes` still contains plain-text
-   passwords from old `POST /auth/change-password` requests. Redact them in the database (replace the
-   values of `currentPassword`, `newPassword`, `confirmPassword` with `[REDACTED]`) after a backup.
-   Until then the admin audit page hides secret-looking values on display (frontend, Phase 07).
-8. Phase 09 (run the migration BEFORE the new code; the old code never reads the new tables):
-   - Migration `1795200000000-CreateEmailAuthTokens`: creates `auth_tokens` and `email_verifications`
-     (`IF NOT EXISTS`, explicit names; down drops both tables).
-   - Env: `APP_PUBLIC_URL=https://nusantaralegacy.org` (required: without it no verification or reset email is
-     sent), optionally `EMAIL_VERIFICATION_TTL_HOURS=24`, `PASSWORD_RESET_TTL_MINUTES=60`.
-   - **Real SMTP credentials** (`SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` with
-     a sender address of the production domain, ideally with SPF/DKIM). Until then emails fail and are only logged
-     (error name/code); the endpoints still answer normally. Never point production at Mailpit.
-   - Effects: access tokens issued before a password change are rejected; `/users/me`, login and refresh carry
-     `emailVerified`; a daily cleanup job deletes old refresh and email tokens.
-9. Single domain (Phase 10): production **`FRONTEND_URLS=https://nusantaralegacy.org`** (add
-   `https://www.nusantaralegacy.org` only if `www.` is ever served as its own host instead of redirecting; today Vercel
-   redirects it). `nusantaravirtual.org` no longer needs to be listed: the frontend redirects it before any page or
-   `/backend-api` call runs. Also `APP_PUBLIC_URL=https://nusantaralegacy.org` (item 8).
-10. Phase 15 rewards (run the migration BEFORE the new code; the old code never reads the new tables):
-   - Migration `1795300000000-CreateRewardsLedger`: creates `reward_ledger`, `reward_balances`, `user_prot_views`,
-     `user_province_stamps` (`IF NOT EXISTS`, explicit names), the function `reward_ledger_append_only()` and the triggers
-     `TRG_reward_ledger_append_only` / `TRG_reward_ledger_no_truncate` (refuse UPDATE, DELETE, TRUNCATE; a DELETE cascaded
-     from a deleted `users` row is allowed). Needs `uuid_generate_v4()` (uuid-ossp, already used by the Phase 07 and 09
-     migrations). down() drops the triggers, the function and the four tables.
-   - Env: optionally `POINTS_HOLD_DAYS` (default 7). Nothing else.
-   - After deployment: `npm run rewards:reconcile` should report 0 differences (read-only).
-11. Phase 18 landing statistics (no migration, no env): `GET /api/stats/landing` counts `totalProt` and
-   `totalProvinsi` from PROT with status ARSIP_NASIONAL only (`src/modules/stats/stats.service.ts`); events and
-   users unchanged. The frontend already computes the published counts itself, so the order does not matter.
-12. Phase 25 admin corrections of PROT in ANY status (no migration, no env; additive routes only; the contributor rule
-   `PROTService.assertCanEditMedia()`, owner or admin and DRAFT / REVISI only, is unchanged):
-   - `POST /api/admin/prot/:id/media/remove` (admin_kpoti) `{ field, url, peralatanIndex?, reason }`: `field` is
-     `fotoKegiatan` | `videoKegiatan` | `dokumenKurikulum` | `fotoAlat` | `urlPembelian`, `url` the exact stored URL,
-     `reason` 5 to 500 characters (never personal data). One transaction (row lock, save, `audit_logs` row
-     `ADMIN_PROT_MEDIA_REMOVE` with who, record, field, URL, reason; never file contents), then the S3 object is deleted
-     through `StorageService.deleteFile()` (only PROT uploads under `prot/`, never `urlPembelian`). Answer
-     `{ protId, field, status, removed, removedCount, s3Deleted }`; a repeat answers `removed: false` and changes nothing.
-   - `POST /api/admin/prot/:id/revisi` (admin_kpoti) `{ reason }`: ARSIP_NASIONAL or DIVERIFIKASI → REVISI (hidden
-     from the public at once; the owner can then correct it with the normal routes and resubmit), audited
-     `ADMIN_PROT_MOVE_TO_REVISI`; already REVISI → `changed: false`. Before Phase 25 no route could do this.
-   - **After deployment, remove the SEPANGKAL files** (record `752aeea4-a9c4-455b-a216-71f508bcfe3c`; the URLs are in
-     `nusantara-play-fe/lib/prot/hidden-media.ts`):
-     1. Get an access token of an `admin_kpoti` account: the self-hosted login (`POST /api/auth/login`, needs items 4 to
-        6) or, until then, the Supabase access token of a logged-in admin from the browser. Never paste it anywhere else.
-     2. `curl -X POST https://api.nusantaralegacy.org/api/admin/prot/752aeea4-a9c4-455b-a216-71f508bcfe3c/media/remove
-        -H "Authorization: Bearer <token>" -H "Content-Type: application/json" -d '{"field":"dokumenKurikulum",
-        "url":"<the PDF URL>","reason":"Dokumen berisi data pribadi, tidak terkait permainan (Phase 24)"}'`
-        → `removed: true, s3Deleted: true`.
-     3. `curl -I "<the PDF URL>"` must now answer 403 or 404. If `s3Deleted` was false, someone with AWS access deletes
-        the object `prot/dokumen-kurikulum/7a4de8b1-c0bd-4570-bc9f-9a8b421a673e.pdf` by hand and checks again.
-     4. The same for the trophy photo (`"field":"fotoAlat","peralatanIndex":1`) and the cake link
-        (`"field":"urlPembelian","peralatanIndex":1`); the other Phase 25 audit entries only after the curator decided
-        (Phase 25 report, section 8).
-     5. If the curator must rework the record: `POST .../752aeea4-.../revisi` `{"reason":"..."}`.
-     6. `GET /api/prot/752aeea4-a9c4-455b-a216-71f508bcfe3c` shows `dokumenKurikulum: []`. The frontend denylist entries
-        may stay (harmless) or be removed in a later phase.
-13. Phase 26 PROT review rules (no migration, no env; the old frontend keeps working):
-   - No self-review (`src/modules/prot/self-review.ts`): the creator of a PROT cannot claim it from the queue
-     (`POST /api/verifikasi/queue/:id/pick`), decide on it (`POST /api/verifikasi/:protId/review`) or publish it
-     (`POST /api/verifikasi/prot/:protId/publish`): 403, any role. An `admin_kpoti` creator may claim it, but the decision
-     and the publish need `selfReviewOverrideReason` (10 to 500 characters; new optional field of `VerifikasiReviewDto`
-     and `PublishProtDto`); one `audit_logs` row `PROT_SELF_REVIEW_OVERRIDE` (who, step, decision, reason, status
-     before) is written BEFORE the decision.
-   - `POST /api/prot/:id/resubmit` accepts the optional body `{ catatan }` (max 500) and stores it as
-     `verifikasi_queue.catatan_kurator` (needs the item 1 migration, like submit-kurasi); an empty body still works.
-   - **After deployment**, set in Vercel (Production) and redeploy the frontend: `NEXT_PUBLIC_PROT_RESUBMIT_NOTE=true`
-     (the resubmit dialog sends the note) and `NEXT_PUBLIC_PROT_SELF_REVIEW_RULE=true` (the review page blocks
-     non-admin self-review and asks admins for the reason; publish asks for it too). Never turn them on before the
-     backend deploy: the old DTO rejects `selfReviewOverrideReason` and the whole request fails.
-   - Check: a pakar who created a DIKURASI record gets 403 on pick; `audit_logs` gets a `PROT_SELF_REVIEW_OVERRIDE` row
-     when an admin decides on or publishes their own record with a reason.
-14. Phase 29 login answers for the frontend (no migration, no env; needs the Phase 08/09 code of items 6 and 8):
-   - `POST /api/auth/login`: from the `LOGIN_MAX_FAILED`-th generic failure (5) per normalized email, 429
-     `{statusCode, code: "login_locked", retryAfterSeconds, message}` + `Retry-After` for `LOGIN_LOCK_MINUTES` (15),
-     for known and unknown emails alike (`LoginFailureTracker`, in memory per process, SHA-256 keys); a success resets
-     it. Before: the generic 401 for a locked account (still the answer when the tracker has no record, e.g. after a
-     restart, while the database lock holds).
-   - `POST /api/auth/verify-email` and `/reset-password`: `invalid_or_expired_token` answers carry
-     `reason: "used" | "expired" | "invalid"` (one read-only query).
-   - The frontend's local mode reads both; the switch itself is the frontend go-live checklist (frontend CLAUDE.md
-     "Self-hosted login in the frontend (Phase 29)"). Never set `NEXT_PUBLIC_AUTH_MODE=local` on Vercel before items
-     4 to 6, 8, 9 and this one are deployed.
+1. **Read-only inspection and a full database backup** before anything else [A.4, B.2 step 6]. `migrate-check.sh` must
+   show the `migrations` table ending at `EnableRlsOnPublicTables1776051967117` (the baseline); exit 2 = stop and compare.
+2. **Server env** `/etc/nusantara/api.env` [B.2]: `TRUST_PROXY=loopback, uniquelocal` (API in Docker behind the host
+   nginx; Phase 06 item), `NP_PROXY_SECRET` (Phase 31), `JWT_PRIVATE_KEY` / `JWT_PUBLIC_KEY` / `JWT_KEY_ID` generated ON
+   the server (`generate-keys`; never dev keys), `JWT_ISSUER=https://api.nusantaralegacy.org`, `JWT_AUDIENCE=nusantara-play`,
+   `AUTH_ACCEPT_SUPABASE_TOKENS=true`, `AUTH_COOKIE_PATH=/backend-api/auth`, `AUTH_COOKIE_SECURE` empty (NODE_ENV is
+   production in the image), **`FRONTEND_URLS=https://nusantaralegacy.org`** (the CSRF check and CORS; the old server lacks
+   it), `FRONTEND_ORIGIN_PATTERNS` empty, `APP_PUBLIC_URL=https://nusantaralegacy.org`, real `SMTP_*` with a sender of the
+   production domain (never Mailpit), `AWS_REGION=ap-southeast-2` and a least-privilege key, optional TTLs,
+   `POINTS_HOLD_DAYS`.
+3. Migration `1795000000000-AddCatatanKuratorToVerifikasiQueue` (Phase 06, B7): nullable `verifikasi_queue.catatan_kurator`.
+4. Migration `1795100000000-CreateSelfHostedAuthTables` (Phase 07): `users.supabase_user_id` nullable (unique kept),
+   `user_credentials`, `refresh_tokens`, `auth_identities`.
+5. Migration `1795200000000-CreateEmailAuthTokens` (Phase 09): `auth_tokens`, `email_verifications`.
+6. Migration `1795300000000-CreateRewardsLedger` (Phase 15): four reward tables, `reward_ledger_append_only()` and its
+   two triggers. Needs `uuid_generate_v4()` (checked by `migrate-check.sh`).
+7. **The new code** [B.4] (one release, `deploy.sh`; `npm ci` in the image adds cookie-parser): Phase 06 fixes (B1
+   media ownership and audit, B7 `catatan`, B4/B5 race-safe stock and queue claims, P1 public user shape, P2 no personal
+   data in logs, P3 per-user throttling, P4 `avatar_url` rule); Phase 07 to 09 self-hosted auth, cookies, CSRF, lockout,
+   email verification and reset (`emailVerified`, daily token cleanup, access tokens older than a password change
+   rejected); Phase 15 rewards endpoints; Phase 18 published-only landing statistics; Phase 25 admin routes
+   (`/api/admin/prot/:id/media/remove`, `/revisi`); Phase 26 no self-review and the resubmit note; Phase 29
+   `login_locked` 429 and `reason` on token errors; Phase 31 health with database and the client IP. Verify with
+   `smoke.sh`, `reconcile` (exit 0) and the 5-failure check [B.4].
+8. **`NP_PROXY_SECRET` in Vercel** (Production, server-only, same value) and redeploy [B.5 step 1]; check with an audited
+   admin action that `audit_logs.ip_address` is the admin's own IP.
+9. **`audit_logs` password redaction** (Phase 06 finding; CLAUDE.md used to call the table `audit_log`) with the SQL in
+   [B.5 step 2] after the backup; until then the admin audit page hides secret-looking values on display.
+10. **Remove the SEPANGKAL files** (record `752aeea4-a9c4-455b-a216-71f508bcfe3c`, Phase 24/25; URLs in
+    `nusantara-play-fe/lib/prot/hidden-media.ts`) through the Phase 25 admin route, and check that each S3 URL answers
+    403/404 [B.5 step 3]. The other denylist entries wait for the curator (Phase 25 report, section 8).
+11. **Phase 26 Vercel flags** `NEXT_PUBLIC_PROT_RESUBMIT_NOTE=true`, `NEXT_PUBLIC_PROT_SELF_REVIEW_RULE=true` and redeploy
+    [B.5 step 4]; never before step 7 (the old DTO rejects `selfReviewOverrideReason`).
+12. Phase 18 statistics check [B.5 step 5]; daily backup and disk timers [B.5 step 6].
+13. New VPS only: DNS switch of `api.nusantaralegacy.org` with the TTL lowered to 300 the day before [B.6]. Any case: the
+    `www` certificate fix in Vercel's domain settings [B.7].
+14. **Login cutover**, a separate day [C]: SMTP check with a real mailbox, a Vercel preview with
+    `NEXT_PUBLIC_AUTH_MODE=local` and a temporary, tight `FRONTEND_ORIGIN_PATTERNS` (this project's preview hosts only),
+    then `NEXT_PUBLIC_AUTH_MODE=local` on Production (rollback: flip it back), the boss-approved announcement email
+    (draft in C.8, not sent), `AUTH_ACCEPT_SUPABASE_TOKENS=false` two weeks later. Never set `NEXT_PUBLIC_AUTH_MODE=local`
+    before steps 2 to 7.
 
 ## Local development
 
@@ -670,7 +646,8 @@ public endpoints work.
 ## Risks
 
 - `/backend-api` proxy (Phase 03): Vercel runs external rewrites in its CDN/router, not in a Function. The proxied request timeout is **120 s** (`ROUTER_EXTERNAL_TARGET_ERROR` after that). Vercel documents **no request body limit** for external rewrites (the documented 4.5 MB limit is for Functions). Uploads above 4.5 MB through the proxy are therefore unverified on Vercel until a large upload is tested on a preview deployment. Locally `next start` proxied a 6 MB multipart body intact. The backend (repo nginx) allows 50 MB and has `proxy_read_timeout 60s`, so a slow large upload can still fail on that side.
-- All browser API traffic now reaches the backend from Vercel's IP addresses. Vercel sets `X-Forwarded-For`/`X-Real-IP` to the visitor's IP, but whether production nginx/NestJS use them is unknown (no server access; the repo nginx has `limit_req` 10 r/s burst 20 per `$binary_remote_addr`). Since Phase 06 (not yet deployed) the NestJS throttler limits logged-in users per user id; anonymous requests are still limited per `req.ip`, which behind Vercel is a Vercel egress IP shared by many visitors (Vercel IPs are not a stable published list, so they cannot be trusted as proxies). Per-IP limits (nginx `limit_req`, anonymous throttling) can therefore still hit many users at once (HTTP 429 or 503).
+- All browser API traffic now reaches the backend from Vercel's IP addresses. Since Phase 06 (not yet deployed) the NestJS throttler limits logged-in users per user id; anonymous requests are limited per client IP. Phase 31 (not yet deployed) passes the visitor's IP from the Vercel middleware with a shared secret (`x-np-client-ip` + `x-np-proxy-secret`, section "Deployment (Phase 31)"), verified locally with `next start` → nginx → API; on Vercel itself it is verified only after the deploy (RUNBOOK B.5 step 1). Until both sides have the same `NP_PROXY_SECRET`, anonymous requests share Vercel's egress IPs. The new nginx template keeps only a coarse flood limit per connecting address (50 r/s, burst 200). The middleware now runs for every `/backend-api` call (one Edge Middleware invocation each on Vercel).
+- Large uploads (Phase 31 finding): the PROT form allows 10 files per request (videos 50 MB each), so nginx accepts 512 MB bodies (spooled to disk), but multer keeps uploads in the API's memory (container limit 1.5 GB): two simultaneous maximum uploads can exhaust it (the container restarts). A later phase could stream uploads to S3 or lower the per-request total.
 - Vercel CDN caching of proxied responses: projects created on or after 2026-04-06 honor upstream cache headers on external rewrites by default. `next.config.ts` sends `x-vercel-enable-rewrite-caching: 0` for `/backend-api/:path*` to turn that off. The backend currently sends no `Cache-Control` header.
 - Login throttling (Phase 08): behind Vercel, anonymous requests may all share a few Vercel egress IPs, so the
   per-IP limits are deliberately generous (login and register 30 / min, refresh 60 / min per tracker) and can
@@ -719,8 +696,10 @@ Small known problems that a later phase should fix. Do not fix them in passing.
 - (Phase 27) `app/landing-page/1` and `/2` (old drafts, removal waits for the cleanup phase) were only run through the
   colour codemods, not redesigned (Phase 28's form-control codemod skipped them too).
 - (Phase 30) On taller viewports the Jelajah map section is 1 px taller than the screen (the sticky header is 65 px, the
-  section `100dvh - 4rem`); fixed only for short viewports. On the 2d tier at 1440x900 the reward HUD covers the Aceh
-  flag (the 2D map frames the whole section). Both also on `main`.
+  section `100dvh - 4rem`); fixed only for short viewports. (The 2d-tier HUD over the Aceh flag was fixed in Phase 31.)
+- (Phase 31) `nusantara-play-be/test/admin-prot.e2e-spec.ts` starts with a UTF-8 byte order mark (valid UTF-8, so the new
+  encoding test passes; no other file has one).
+- (Phase 31) The backend image contains `typescript` (about 20 MB): `typeorm` depends on `ts-node` at runtime. Harmless.
 
 ## Engineering rules
 
@@ -826,6 +805,9 @@ Phases must not add lint errors in the files they touch. Counts below are the wh
 - Frontend after Phase 30: unchanged, 43 errors, 64 warnings (24 new and touched source and test files, all with 0
   problems before and after).
 - Backend after Phase 30: unchanged (only CLAUDE.md and the phase report changed).
+- Frontend after Phase 31: unchanged, 43 errors, 64 warnings (every new and touched file has 0 problems).
+- Backend after Phase 31: 218 errors, 29 warnings (`audit.interceptor.ts` 26 → 25 problems; every new and touched file
+  is clean otherwise).
 - Frontend `pnpm lint`: 44 errors, 87 warnings. Per rule: @typescript-eslint/no-unused-vars 47 (warn), @typescript-eslint/no-explicit-any 39, @next/next/no-img-element 26 (warn), react-hooks/exhaustive-deps 14 (warn), @typescript-eslint/no-empty-object-type 4, react-hooks/set-state-in-effect 1.
 
 ## Decisions log
@@ -1265,6 +1247,27 @@ Phases must not add lint errors in the files they touch. Counts below are the wh
 - 2026-11-27: Login hint wording (Phase 30, owner): "Lupa kata sandi atau punya akun lama? Atur kata sandi baru lewat
   email." with every invalid-credentials error (local mode); the link still opens `/forgot-password?legacy=1`, whose
   explanation is unchanged.
+- 2026-11-30: Deploy preparation (Phase 31): ONE runbook (`nusantara-play-be/docs/deploy/RUNBOOK.md`) and scripts in
+  `scripts/deploy/`; the API runs as a Docker image (node 24 LTS, Debian slim because argon2 ships glibc binaries) with
+  migrations in the same image (`entrypoint.sh migrate`, compiled `dist/migrations`), behind the host nginx; the
+  database stays where it is (Supabase) unless the owner decides otherwise (RUNBOOK D).
+- 2026-11-30: `deploy.sh` reverts the CONTAINER automatically when the health check fails, never a migration (all are
+  additive and the previous code ignores them; reverting one is a person's decision). Every deploy takes a backup first.
+- 2026-11-30: Backups stream through a throwaway `postgres:<server major>-alpine` client container (stdin/stdout, so no
+  host path or secret on a command line); only the `public` schema (application data; Supabase's own schemas are not
+  ours); restores run in one transaction via `pg_restore -f - | psql` without `CREATE SCHEMA public`.
+- 2026-11-30: Client IP behind Vercel (Phase 31): trusted only with the shared `NP_PROXY_SECRET` (≥ 32 characters,
+  constant-time compare), never from client headers; nginx passes the headers and the API removes them after the
+  check. Outside Vercel the middleware adds nothing (`x-real-ip` is client-controlled there).
+- 2026-11-30: nginx `client_max_body_size 512m` (10 × 50 MB videos per request, Phase 26 form), 120 s timeouts (the
+  Vercel rewrite gives up after 120 s), `listen 443 ssl http2` because Ubuntu 24.04 ships nginx 1.24.
+- 2026-11-30: `/api/health` checks the database (`SELECT 1`, 2 s) and reveals no version (the old static
+  `version: "1.0.0"` was dropped).
+- 2026-11-30: The login hint opens the plain `/forgot-password`, which also addresses old accounts; `?legacy=1` keeps
+  its text for links already sent (Phase 31). Krakatau's islet is on the 2d tier too (decorative). The 2d tier keeps the
+  overlay height free from 768 px wide (`reservesFrameTop()`); the 3D tiers keep the Phase 28 framing.
+- 2026-11-30: Every tracked ts/tsx/js/mjs/css/json/md file must be valid UTF-8 without double-encoded text (test in both
+  repos, Phase 31).
 
 ## Phase workflow
 
