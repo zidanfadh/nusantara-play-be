@@ -538,6 +538,16 @@ Direct-to-storage uploads, private until published, behind `UPLOAD_MODE` (backen
      not migrated. One upload helper in the frontend (progress, cancel, retry, Indonesian errors). Local S3 = MinIO
      (`npm run storage:up`). The local login e2e scenario 6 was a test race, fixed. Details in the backend CLAUDE.md
      "Uploads (Phase 32)" and the frontend CLAUDE.md "Uploads (Phase 32)".
+   - Village camera (Phase 34, village revision part 1 of 3, owner): in every province the camera orbits the player freely
+     (360° drag on the screen, pinch or wheel to zoom, Q/E and comma/period, R or the "Reset kamera" button; one-time
+     hint "Geser layar untuk melihat sekeliling"), movement follows the camera, the camera never goes into a building or
+     below the ground. E interacts while a "Lihat" / "Main ..." prompt is shown and otherwise turns the camera (owner
+     decision). Every village looks finished from every side: roofs closed from below, a natural boundary of shrubs and
+     trees all around (water or a landmark where it already bounds the village), hills on the horizon, a sky (the same in
+     both site themes, owner decision), a two-sided "Game segera hadir" board; the first view is unchanged. The concept
+     film's final scene shows the wordmark in solid cream #FEF3E2 (with a soft halo for contrast). Parts 2 (new rumah
+     adat) and 3 (a new character) must respect the camera parameters in the frontend CLAUDE.md "Village camera
+     (Phase 34)".
 10. Real rewards, part 1 (Phase 15, backend only): `nusantara-play-be/src/modules/rewards/`. `RewardsService` is the
     ONLY code that changes XP and Points. Every change is one transaction: `pg_advisory_xact_lock` per user, server-built
     idempotency keys (`PROVINCE_ENTER:{userId}:{provinsiKode}`, `PROT_VIEW:{userId}:{protId}`,
@@ -934,6 +944,8 @@ Phases must not add lint errors in the files they touch. Counts below are the wh
   the removed `/landing-page` drafts had none).
 - Backend after Phase 33: unchanged, 218 errors, 29 warnings (every new file is clean; touched files unchanged, the
   removed `upload.controller.ts` had none).
+- Frontend after Phase 34: unchanged, 32 errors, 61 warnings (all 34 new and touched source and test files have 0 problems).
+- Backend after Phase 34: unchanged (only CLAUDE.md and the phase report changed).
 - Frontend `pnpm lint`: 44 errors, 87 warnings. Per rule: @typescript-eslint/no-unused-vars 47 (warn), @typescript-eslint/no-explicit-any 39, @next/next/no-img-element 26 (warn), react-hooks/exhaustive-deps 14 (warn), @typescript-eslint/no-empty-object-type 4, react-hooks/set-state-in-effect 1.
 
 ## Decisions log
@@ -1432,6 +1444,13 @@ Phases must not add lint errors in the files they touch. Counts below are the wh
   `client_max_body_size` 110m (was 512m). `docs/deployment-vps.md` deleted (the runbook replaces it). Unused
   `@nestjs/jwt`, `@nestjs/swagger`, `ts-loader`, `@eslint/eslintrc` removed; the frontend has no unused dependency
   (`@supabase/supabase-js` is a required peer of `@supabase/ssr`).
+- 2026-12-01: Village camera (Phase 34, owner decisions): E is context-sensitive (interacts while a prompt is shown,
+  otherwise turns the camera; a turn started with E stays a turn); the village sky looks the same in the light and dark
+  site theme (as the villages always did). The orbit camera has its own area, walled on the planted sides, so the
+  camera never sits inside the boundary planting; nothing generated for the surroundings may show in the first view.
+- 2026-12-01: Scene 8's cream wordmark (Phase 34) carries a soft brand-brown halo: solid cream on the backdrop's
+  lightest spot (a ray over the gradient's centre) is 2.78:1; with the halo every glyph edge is 4.31:1. Removing the halo
+  needs the backdrop darkened instead (open question in the Phase 34 report).
 
 ## Phase workflow
 
