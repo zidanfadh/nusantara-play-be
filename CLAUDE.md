@@ -548,6 +548,17 @@ Direct-to-storage uploads, private until published, behind `UPLOAD_MODE` (backen
      film's final scene shows the wordmark in solid cream #FEF3E2 (with a soft halo for contrast). Parts 2 (new rumah
      adat) and 3 (a new character) must respect the camera parameters in the frontend CLAUDE.md "Village camera
      (Phase 34)".
+   - Rumah adat (Phase 35, village revision part 2 of 3, owner): the houses of Aceh (Krong Bade), Sumatera Selatan
+     (Rumah Limas), Jawa Tengah (Joglo) and Kepulauan Riau (Belah Bubung) are built in code, low-poly, after the design
+     team's 2D reference renders (`nusantara-play-fe/docs/design/rumah-adat/`; never shipped as images): one large rumah
+     utama per village closely after the reference and smaller variants of the same style, modelled on every side,
+     colliders and camera solids that respect the Phase 34 camera contract, fewer ornament pieces on the lite tier, the
+     new silhouettes on the 2d tier. Every village has a gate (gapura) in its houses' style where the entrance path
+     leaves through the southern boundary (Sulawesi Selatan, without a reference yet, keeps its houses and gets a gate in
+     their style). Fixes: no standing inside a collider at the village edge, site-wide toast colours meet WCAG AA, the
+     "PROT … sedang dalam proses kurasi" banner is one compact line on landscape phones. Performance within budget
+     (A/B). Riau's reference is committed, Riau has no village yet. Details in the frontend CLAUDE.md "Rumah adat
+     (Phase 35)".
 10. Real rewards, part 1 (Phase 15, backend only): `nusantara-play-be/src/modules/rewards/`. `RewardsService` is the
     ONLY code that changes XP and Points. Every change is one transaction: `pg_advisory_xact_lock` per user, server-built
     idempotency keys (`PROVINCE_ENTER:{userId}:{provinsiKode}`, `PROT_VIEW:{userId}:{protId}`,
@@ -946,6 +957,8 @@ Phases must not add lint errors in the files they touch. Counts below are the wh
   removed `upload.controller.ts` had none).
 - Frontend after Phase 34: unchanged, 32 errors, 61 warnings (all 34 new and touched source and test files have 0 problems).
 - Backend after Phase 34: unchanged (only CLAUDE.md and the phase report changed).
+- Frontend after Phase 35: unchanged, 32 errors, 61 warnings (all 43 new and touched source and test files have 0 problems).
+- Backend after Phase 35: unchanged (only CLAUDE.md and the phase report changed).
 - Frontend `pnpm lint`: 44 errors, 87 warnings. Per rule: @typescript-eslint/no-unused-vars 47 (warn), @typescript-eslint/no-explicit-any 39, @next/next/no-img-element 26 (warn), react-hooks/exhaustive-deps 14 (warn), @typescript-eslint/no-empty-object-type 4, react-hooks/set-state-in-effect 1.
 
 ## Decisions log
@@ -1451,6 +1464,20 @@ Phases must not add lint errors in the files they touch. Counts below are the wh
 - 2026-12-01: Scene 8's cream wordmark (Phase 34) carries a soft brand-brown halo: solid cream on the backdrop's
   lightest spot (a ray over the gradient's centre) is 2.78:1; with the halo every glyph edge is 4.31:1. Removing the halo
   needs the backdrop darkened instead (open question in the Phase 34 report).
+- 2026-12-01: Rumah adat (Phase 35): houses are built procedurally after the design team's references, never with the
+  images as textures; one rumah utama per village (`main: true`) closely after the reference, the other houses smaller
+  variants of the same style; the style data (palette sampled from the image, stairs, roof reach) lives in
+  `lib/jelajah/rumah-adat/` and drives the geometry, the player colliders and the camera solids alike. Stairs are
+  solid (the engine has no heights). Colours: the sampled reference colours are converted with a measured curve of the
+  village lights (`albedo()`), so the houses show the reference colours where the warm light allows; light creams and
+  strong blues cannot be reached (they clamp).
+- 2026-12-01: Village gates (Phase 35): where the entrance path crosses the southern boundary's hedge line, behind the
+  first-view camera, so the first view is unchanged and the gate shows when the camera turns round; the boundary
+  planting keeps 4.6 m clear of it.
+- 2026-12-01: Toasts (Phase 35): sonner's light rich colours failed AA (3.1:1 to 4.4:1); darker text colours for success,
+  info, warning and error in `app/globals.css` (6.2:1 to 6.7:1). The Toaster keeps sonner's light theme in both site
+  themes (unchanged). axe is run once a toast is fully shown (sonner fades toasts in over 400 ms; mid-fade text is
+  measured as low contrast).
 
 ## Phase workflow
 
