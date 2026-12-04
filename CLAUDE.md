@@ -559,6 +559,16 @@ Direct-to-storage uploads, private until published, behind `UPLOAD_MODE` (backen
      "PROT … sedang dalam proses kurasi" banner is one compact line on landscape phones. Performance within budget
      (A/B). Riau's reference is committed, Riau has no village yet. Details in the frontend CLAUDE.md "Rumah adat
      (Phase 35)".
+   - Quick fixes from the boss's review (Phase 36): (1) the village camera never moves by itself any more (the Phase 34
+     camera collision "suddenly adjusts itself when there is an object; users get confused and dizzy"): it moves only
+     with the user's input and the walking player, never below the ground; whatever stands between the camera and the
+     player (walls, roofs, trees) fades in a soft see-through circle around the player instead, and a camera inside a
+     building sees through it. (2) Egrang Batok: steps on the correct tempo no longer miss: the kendang is heard exactly
+     on the beat that judges the steps, every tap is judged at its own moment, one tap never counts twice, a slip costs
+     exactly one beat; a rhythm-game beat track ("Kiri" / "Kanan" markers reaching a line over the pads, "Berikutnya" on
+     the next pad, "Tepat!" / "Terlalu cepat" / "Terlalu lambat" / "Kaki salah" after every step) and an optional
+     "Kalibrasi ketukan". (3) The Egrang finish banner reads "JUARA" in gold #D3AF37 with a dark-brown outline. Details
+     in the frontend CLAUDE.md "Village camera (Phase 34)" (contract updated) and "Egrang Batok timing (Phase 36)".
 10. Real rewards, part 1 (Phase 15, backend only): `nusantara-play-be/src/modules/rewards/`. `RewardsService` is the
     ONLY code that changes XP and Points. Every change is one transaction: `pg_advisory_xact_lock` per user, server-built
     idempotency keys (`PROVINCE_ENTER:{userId}:{provinsiKode}`, `PROT_VIEW:{userId}:{protId}`,
@@ -959,6 +969,8 @@ Phases must not add lint errors in the files they touch. Counts below are the wh
 - Backend after Phase 34: unchanged (only CLAUDE.md and the phase report changed).
 - Frontend after Phase 35: unchanged, 32 errors, 61 warnings (all 43 new and touched source and test files have 0 problems).
 - Backend after Phase 35: unchanged (only CLAUDE.md and the phase report changed).
+- Frontend after Phase 36: unchanged, 32 errors, 61 warnings (all new and touched source and test files have 0 problems).
+- Backend after Phase 36: unchanged (only CLAUDE.md and the phase report changed).
 - Frontend `pnpm lint`: 44 errors, 87 warnings. Per rule: @typescript-eslint/no-unused-vars 47 (warn), @typescript-eslint/no-explicit-any 39, @next/next/no-img-element 26 (warn), react-hooks/exhaustive-deps 14 (warn), @typescript-eslint/no-empty-object-type 4, react-hooks/set-state-in-effect 1.
 
 ## Decisions log
@@ -1478,6 +1490,13 @@ Phases must not add lint errors in the files they touch. Counts below are the wh
   info, warning and error in `app/globals.css` (6.2:1 to 6.7:1). The Toaster keeps sonner's light theme in both site
   themes (unchanged). axe is run once a toast is fully shown (sonner fades toasts in over 400 ms; mid-fade text is
   measured as low contrast).
+- 2026-12-03: Village camera (Phase 36, owner): the camera never corrects itself for objects (the Phase 34 collision
+  is removed); the player stays visible through a dithered see-through circle on the shared village material instead,
+  and a camera inside a building sees through it. Only a height clamp above the ground and the terrain remains.
+- 2026-12-03: Egrang (Phase 36, owner): the finish label is "JUARA" (#D3AF37, dark-brown #2A1A0E outline; the flash only
+  for the racer who crossed first). Batok: the kendang is scheduled to be heard on the judging clock's beat, every tap
+  is judged at its own timestamp, a slip costs exactly one beat, the obstacle window is ±100 ms; the optional
+  "Kalibrasi ketukan" exists because a phone's touch latency and Bluetooth audio latency are invisible to the page.
 
 ## Phase workflow
 
