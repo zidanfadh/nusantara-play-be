@@ -7,6 +7,7 @@ import { DataSource } from 'typeorm';
 import { attachAuthState } from '../auth-core/email-verification';
 import { UsersController } from './users.controller';
 import { UsersService } from './users.service';
+import { UserCharacterService } from './user-character.service';
 import { User, UserRole, UserStatus } from './entities/user.entity';
 
 const target = {
@@ -41,6 +42,7 @@ describe('UsersController user views (P1)', () => {
       providers: [
         { provide: UsersService, useValue: usersService },
         { provide: DataSource, useValue: dataSource },
+        { provide: UserCharacterService, useValue: {} },
       ],
     }).compile();
     controller = module.get(UsersController);

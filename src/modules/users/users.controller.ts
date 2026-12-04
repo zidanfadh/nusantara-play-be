@@ -4,6 +4,7 @@ import {
   Post,
   Body,
   Patch,
+  Put,
   Param,
   Query,
   UseGuards,
@@ -21,6 +22,11 @@ import { toUserViewFor } from './user-views';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { resolveEmailVerified } from '../auth-core/email-verification';
+import { UpdateCharacterDto } from './dto/update-character.dto';
+import {
+  UserCharacterService,
+  type CharacterView,
+} from './user-character.service';
 
 @Controller('users')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -28,6 +34,7 @@ export class UsersController {
   constructor(
     private readonly usersService: UsersService,
     @InjectDataSource() private readonly dataSource: DataSource,
+    private readonly characterService: UserCharacterService,
   ) {}
 
   /** The caller's users row plus emailVerified (Phase 09). */
@@ -37,6 +44,21 @@ export class UsersController {
   ): Promise<User & { emailVerified: boolean }> {
     const emailVerified = await resolveEmailVerified(this.dataSource, user);
     return { ...user, emailVerified };
+  }
+
+  /** Phase 37: the caller's player character (gender, skin tone 1..5), nulls before the first choice. */
+  @Get('me/character')
+  getCharacter(@CurrentUser() user: User): Promise<CharacterView> {
+    return this.characterService.get(user.id);
+  }
+
+  /** Phase 37: sets the caller's player character. */
+  @Put('me/character')
+  setCharacter(
+    @CurrentUser() user: User,
+    @Body() dto: UpdateCharacterDto,
+  ): Promise<CharacterView> {
+    return this.characterService.set(user.id, dto);
   }
 
   @Patch('me')
