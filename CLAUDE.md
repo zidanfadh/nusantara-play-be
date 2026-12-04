@@ -569,6 +569,18 @@ Direct-to-storage uploads, private until published, behind `UPLOAD_MODE` (backen
      the next pad, "Tepat!" / "Terlalu cepat" / "Terlalu lambat" / "Kaki salah" after every step) and an optional
      "Kalibrasi ketukan". (3) The Egrang finish banner reads "JUARA" in gold #D3AF37 with a dark-brown outline. Details
      in the frontend CLAUDE.md "Village camera (Phase 34)" (contract updated) and "Egrang Batok timing (Phase 36)".
+   - Characters (Phase 37, village revision part 3 of 3, owner): the village player is a chibi art-toy character built
+     in code after the design team's renders (`nusantara-play-fe/docs/design/karakter/`; never shipped as images), in
+     the visited province's costume (Aceh, Sumatera Selatan, Jawa Tengah, Sulawesi Selatan after the renders; Kepulauan
+     Riau a PROVISIONAL neutral outfit until its design arrives), in the user's gender and one of the design team's
+     five skin tones, with idle (breathing, weight shift, head), walk and run blended by speed, a turn lean and
+     blinking. A "Karakter" page under Profil (`/profile/karakter`) chooses gender and skin tone and previews each
+     province's costume in 3D (a still picture on the 2d tier). The choice is kept per browser; an account copy
+     (`GET/PUT /api/users/me/character`, table `user_character_preferences`) waits for the deploy behind
+     `NEXT_PUBLIC_CHARACTER_SYNC`. The village lights are more neutral and brighter (Neutral tone mapping), so creams,
+     light blues and skin tones read as in the references. Addendum: Egrang Batok touch taps get +30 ms until a
+     calibration is stored; walls and roofs in the see-through circle stay about 25 % visible. Details in the frontend
+     CLAUDE.md "Characters (Phase 37)".
 10. Real rewards, part 1 (Phase 15, backend only): `nusantara-play-be/src/modules/rewards/`. `RewardsService` is the
     ONLY code that changes XP and Points. Every change is one transaction: `pg_advisory_xact_lock` per user, server-built
     idempotency keys (`PROVINCE_ENTER:{userId}:{provinsiKode}`, `PROT_VIEW:{userId}:{protId}`,
@@ -661,7 +673,7 @@ env var in tables. The old team's `docs/deployment-vps.md` was deleted in Phase 
 Nobody has access to the production backend server yet. Frontend changes reach production through Vercel and are not
 listed here unless they wait for the backend. **Do them in this order, following `docs/deploy/RUNBOOK.md`** (section in
 brackets); `docs/deploy/INVENTORY.md` section 1 has the same list as a table with the verification of each item.
-`deploy.sh` runs the migrations (steps 3 to 6b) before the new code starts; 3 to 6a only add objects
+`deploy.sh` runs the migrations (steps 3 to 6c) before the new code starts; 3 to 6a and 6c only add objects
 (`IF NOT EXISTS`), 6b only rewrites string-encoded media values into the same data as real arrays; the old code reads
 both, every `down()` was tested (Phase 31 rehearsal, 6a and 6b in Phases 32 and 33).
 
@@ -688,6 +700,8 @@ both, every `down()` was tested (Phase 31 rehearsal, 6a and 6b in Phases 32 and 
    become the real array they hold; correct rows untouched, idempotent, `down()` a documented no-op (the app reads both
    shapes). **Needs the pre-deploy backup** (`deploy.sh` takes it; never `--skip-backup` here). Verify: the count query in
    [B.4] (string-typed values) = 0.
+6c. Migration `1795600000000-CreateUserCharacterPreferences` (Phase 37): table `user_character_preferences` (user, gender,
+   skin tone 1..5; additive, the old code never reads it).
 7. **The new code** [B.4] (one release, `deploy.sh`; `npm ci` in the image adds cookie-parser): Phase 06 fixes (B1
    media ownership and audit, B7 `catatan`, B4/B5 race-safe stock and queue claims, P1 public user shape, P2 no personal
    data in logs, P3 per-user throttling, P4 `avatar_url` rule); Phase 07 to 09 self-hosted auth, cookies, CSRF, lockout,
@@ -700,7 +714,8 @@ both, every `down()` was tested (Phase 31 rehearsal, 6a and 6b in Phases 32 and 
    uploaded privately); Phase 33: the generic `/api/upload/*` routes are gone (404), PROT media index deletes remove only
    the record's own files, PROT media written as real jsonb arrays, query logs without parameters, nginx template body
    limit 110 MB. Verify with `smoke.sh`, `reconcile` (exit 0), the 5-failure check [B.4], one legacy photo upload, the
-   item 6b count query (0) and `POST /api/upload/image` → 404.
+   item 6b count query (0) and `POST /api/upload/image` → 404. Phase 37: `GET / PUT /api/users/me/character` (the
+   user's character choice).
 8. **`NP_PROXY_SECRET` in Vercel** (Production, server-only, same value) and redeploy [B.5 step 1]; check with an audited
    admin action that `audit_logs.ip_address` is the admin's own IP.
 9. **`audit_logs` password redaction** (Phase 06 finding; CLAUDE.md used to call the table `audit_log`) with the SQL in
@@ -710,6 +725,8 @@ both, every `down()` was tested (Phase 31 rehearsal, 6a and 6b in Phases 32 and 
     403/404 [B.5 step 3]. The other denylist entries wait for the curator (Phase 25 report, section 8).
 11. **Phase 26 Vercel flags** `NEXT_PUBLIC_PROT_RESUBMIT_NOTE=true`, `NEXT_PUBLIC_PROT_SELF_REVIEW_RULE=true` and redeploy
     [B.5 step 4]; never before step 7 (the old DTO rejects `selfReviewOverrideReason`).
+11a. **Phase 37 Vercel flag** `NEXT_PUBLIC_CHARACTER_SYNC=true` and redeploy, never before step 7 (the old backend answers
+   404 for `/users/me/character`; the page then keeps the choice in the browser only, which also is the rollback).
 12. Phase 18 statistics check [B.5 step 5]; daily backup and disk timers [B.5 step 6].
 13. New VPS only: DNS switch of `api.nusantaralegacy.org` with the TTL lowered to 300 the day before [B.6]. Any case: the
     `www` certificate fix in Vercel's domain settings [B.7].
@@ -971,6 +988,10 @@ Phases must not add lint errors in the files they touch. Counts below are the wh
 - Backend after Phase 35: unchanged (only CLAUDE.md and the phase report changed).
 - Frontend after Phase 36: unchanged, 32 errors, 61 warnings (all new and touched source and test files have 0 problems).
 - Backend after Phase 36: unchanged (only CLAUDE.md and the phase report changed).
+- Frontend after Phase 37: unchanged, 32 errors, 61 warnings (every new file is clean; the touched `components/ui/UserNav.tsx`
+  keeps its no-img-element warning).
+- Backend after Phase 37: unchanged, 218 errors, 29 warnings (every new file is clean; the touched users controller,
+  module and spec keep their counts).
 - Frontend `pnpm lint`: 44 errors, 87 warnings. Per rule: @typescript-eslint/no-unused-vars 47 (warn), @typescript-eslint/no-explicit-any 39, @next/next/no-img-element 26 (warn), react-hooks/exhaustive-deps 14 (warn), @typescript-eslint/no-empty-object-type 4, react-hooks/set-state-in-effect 1.
 
 ## Decisions log
@@ -1497,6 +1518,17 @@ Phases must not add lint errors in the files they touch. Counts below are the wh
   for the racer who crossed first). Batok: the kendang is scheduled to be heard on the judging clock's beat, every tap
   is judged at its own timestamp, a slip costs exactly one beat, the obstacle window is ±100 ms; the optional
   "Kalibrasi ketukan" exists because a phone's touch latency and Bluetooth audio latency are invisible to the page.
+- 2026-12-04: Characters (Phase 37, owner): the player character is built procedurally in code after the design team's
+  renders (never the images as textures), one skinned mesh per character (body + face groups, a pattern atlas drawn in
+  code), the costume follows the visited province, gender and one of the five design skin tones are the user's choice;
+  Kepulauan Riau wears a provisional neutral outfit until its design arrives. Village speed unchanged (4.2 m/s = run;
+  Shift / a part-way joystick walk). The choice lives in localStorage; the account copy waits behind
+  `NEXT_PUBLIC_CHARACTER_SYNC` for the backend deploy, then the account wins.
+- 2026-12-04: Village lights (Phase 37, owner: "more neutral and slightly brighter"): Neutral tone mapping, light colours
+  60 % towards white, ambient 2.6 + sun 1.9; `albedo()` from an exact display model per province instead of a measured
+  curve. The first view keeps its warm background, fog and sky.
+- 2026-12-04: Phase 37 addendum (owner): Egrang Batok touch taps +30 ms until a calibration is stored (mouse, keyboard 0);
+  the see-through keeps walls and roofs at about 25 % outside a building; the "JUARA!" flash stays for the winner only.
 
 ## Phase workflow
 
