@@ -430,7 +430,7 @@ full: first-view frame time change 1.3 % to 5.7 % (mean 3.1 %); through-house -3
 
 Result: full tier first view +1.3 % to +5.7 % frame time (mean +3.1 %), through a house −3.4 % to +3.8 % (mean +1.8 %);
 lite (run 1) first view +0.5 % to +4.8 % (mean +1.6 %; fps never more than 5 % below `main`), through a house −1.3 % to
-+10.7 % (Sumatera Selatan phone, the noisiest row: its two `main` samples were 5.5 and 7.0 fps... see JSON). Draw calls −2
++10.7 % (Sumatera Selatan phone, the noisiest row: single samples there vary by about ±1 fps). Draw calls −2
 everywhere (the character is one mesh + two silhouette copies; the Kenney model was two meshes + four copies). Triangles
 at most 37.5k full / 22.2k lite (budget 100k). The see-through change (25 % kept) is part of the "through a house"
 numbers. JS (gzip, transferred, cache off, 1440x900): `/jelajah/aceh` full 636.1 → 652.9 KB (+16.8; `player.glb`, 95.5 KB, is no longer downloaded), 2d 344.3 → 347.2 KB; `/jelajah` +0.5 KB; `/profile` 296.5 → 305.7 KB;
@@ -439,9 +439,10 @@ numbers. JS (gzip, transferred, cache off, 1440x900): `/jelajah/aceh` full 636.1
 ### 8.7 Addendum
 
 - Egrang Batok touch: `tapOffsetMs('touch', null)` = 30, mouse / keyboard 0, a stored calibration (also 0) replaces it
-  (`tests/games/egrang-timing.test.ts`). The AI never passes offsets: `egrang-ai.test.ts` calibration unchanged (Bambu
-  78.0 / 47.3 / 28.3 %, Batok 77.0 / 47.7 / 29.7 %); the timing tests' "Tepat!" cases (judged at their own time) pass
-  unchanged.
+  (`tests/games/egrang-timing.test.ts`). The offset is applied only in the race component's tap handler; the AI and the
+  headless runners never pass it, so `egrang-ai.test.ts` (300 seeded races per level, targets 75 / 50 / 30 ± 10) passes
+  with the same deterministic races as in Phase 36 (Bambu 78.0 / 47.3 / 28.3 %, Batok 77.0 / 47.7 / 29.7 %, the rates
+  recorded then); the timing tests' "Tepat!" cases (taps judged at their own time) pass unchanged.
 - See-through: 0.75 fade outside a building (a quarter of the pixels stay, dithered, soft edge), 1 inside;
   `tests/jelajah/see-through.test.ts`. Screenshots `D:/dev-cache/screens/phase-37/ab/*-through-house.png`.
 - "JUARA!": `tests/games/egrang-juara.test.ts` "flashes only for the racer who crossed first" passes (no change).
