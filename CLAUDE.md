@@ -605,6 +605,19 @@ Direct-to-storage uploads, private until published, behind `UPLOAD_MODE` (backen
      village), the intro bumper a "Main Dapur Rasa" button. ALL menus, facts and rules await curator review
      (`nusantara-play-fe/lib/games/dapur-rasa/texts.ts`, `rules.ts`). Records nothing (item 11). Fix: Egrang name tags
      keep off the finish banner and the HUD chips. Details in the frontend CLAUDE.md "Dapur Rasa (Phase 39)".
+   - Galasin (Phase 40, the boss's rules with the owner's design): the fifth self-hosted game, `/main/galasin` (public,
+     listed on `/main`), a timing game on a gobak sodor court drawn in chalk: one tap (Space / Enter / click) hops one
+     box forward past guards who walk left and right along their lines; touched = "Mati!" (the run ends); the far end is
+     "Balik!", home again "Pulang!" (a lap), after which the guards speed up and new moves appear (feints, a wide line
+     with two guards, early turns telegraphed by a foot-stamp). The player is the user's flat 2D character in the chosen
+     province's costume (five provinces), the guards and teammates the province's characters. Mudah / Sedang / Sulit
+     tuned with a documented simulated player; "Bantuan waktu" slows the guards 40 % for keyboard and screen-reader
+     players (no best score then). No archive record of galasin exists yet: the "Tentang permainan" card and every rule
+     await curator review (`nusantara-play-fe/lib/games/galasin/texts.ts`, `rules.ts`). Every village has a "Lapangan
+     Galasin" (a flat chalk court with a sign) that opens it with that province; the warung's board now reads "Warung
+     Dapur Rasa"; the intro bumper shows five game buttons. Gasing and Congklak show their players as flat 2D characters
+     too (reactions, the turn by pose and text), and Dapur Rasa's start screen shows the local best. Records nothing
+     (item 11). Details in the frontend CLAUDE.md "Galasin (Phase 40)".
 10. Real rewards, part 1 (Phase 15, backend only): `nusantara-play-be/src/modules/rewards/`. `RewardsService` is the
     ONLY code that changes XP and Points. Every change is one transaction: `pg_advisory_xact_lock` per user, server-built
     idempotency keys (`PROVINCE_ENTER:{userId}:{provinsiKode}`, `PROT_VIEW:{userId}:{protId}`,
@@ -638,7 +651,10 @@ Direct-to-storage uploads, private until published, behind `UPLOAD_MODE` (backen
     (variant, level) and `localStorage['games.egrang.tutorialSeen.v1']` only (plus the shared sound choice `np_sound_muted_v1`).
     Dapur Rasa (Phase 39): `localStorage['games.dapur-rasa.settings.v1']` (province, difficulty),
     `['games.dapur-rasa.tutorialSeen.v1']` and `['games.dapur-rasa.best.v1']` (the best score per province and difficulty,
-    shown on the end screen of this browser only, never sent anywhere).
+    shown on the end screen of this browser only, never sent anywhere). Galasin (Phase 40):
+    `localStorage['games.galasin.settings.v1']` (province, difficulty, the "Bantuan waktu" assist),
+    `['games.galasin.tutorialSeen.v1']` and `['games.galasin.best.v1']` (best per province and difficulty, never for a
+    run with the assist; start and end screens). Dapur Rasa's best also shows on its start screen since Phase 40.
     A later phase may add rewards for games, but only through server-verified results
     (item 10: browser-reported results never give Points, and a game result reported by the browser is not proof).
 
@@ -1025,6 +1041,9 @@ Phases must not add lint errors in the files they touch. Counts below are the wh
 - Frontend after Phase 39: unchanged, 32 errors, 61 warnings (all 67 new and touched source and test files have 0
   problems; the same files as on `main`).
 - Backend after Phase 39: unchanged (only CLAUDE.md and the phase report changed).
+- Frontend after Phase 40: unchanged, 32 errors, 61 warnings (all 65 new and touched source and test files, all with 0
+  problems; the same 50 files as on `main` have problems).
+- Backend after Phase 40: unchanged (only CLAUDE.md and the phase report changed).
 - Frontend `pnpm lint`: 44 errors, 87 warnings. Per rule: @typescript-eslint/no-unused-vars 47 (warn), @typescript-eslint/no-explicit-any 39, @next/next/no-img-element 26 (warn), react-hooks/exhaustive-deps 14 (warn), @typescript-eslint/no-empty-object-type 4, react-hooks/set-state-in-effect 1.
 
 ## Decisions log
@@ -1585,6 +1604,17 @@ Phases must not add lint errors in the files they touch. Counts below are the wh
   is a fourth stove method for Aceh's timphan. The order ticket always shows the components (the name alone does not
   tell a player what to build). Every village gets a "Warung Dapur Rasa" game spot (Aceh's sign replaced), appended
   after everything else so the other fingerprints stay. Tuned with a documented simulated player.
+- 2026-12-06: Galasin (Phase 40, the boss's fixed rules + the owner's design): one input = one hop to the next box (an
+  input during a hop is buffered once); the player stays on the court's middle axis; waiting in a box is always safe
+  (the "Semangat" meter drains, bonus points only); touched (inner 70 % boxes) = the run ends; a lap = out and home,
+  then the guards speed up one step (capped so every box stays reachable, proven by simulation) and patterns may be
+  added (feint, a crossing pair, an early reverse telegraphed by a 250 ms foot-stamp). "Bantuan waktu" (guards 40 %
+  slower) is the timing assist for keyboard and screen-reader players and is excluded from the best score. No archive
+  record exists: the regional names are listed as unverified, without regions. Villages get a flat "Lapangan Galasin"
+  (no collider except its sign), appended last. Gasing's and Congklak's players are flat 2D characters (Gasing:
+  Kepulauan Riau's costume, the record's province; Congklak: Sumatera Selatan's, the village with its pavilion; the
+  opponent another province per match). The warung's sign carries its name; Dapur Rasa's start screen shows the local
+  best; its live canvas is capped at 1.6 MP.
 
 ## Phase workflow
 
