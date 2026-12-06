@@ -581,6 +581,17 @@ Direct-to-storage uploads, private until published, behind `UPLOAD_MODE` (backen
      light blues and skin tones read as in the references. Addendum: Egrang Batok touch taps get +30 ms until a
      calibration is stored; walls and roofs in the see-through circle stay about 25 % visible. Details in the frontend
      CLAUDE.md "Characters (Phase 37)".
+   - 2D characters and the new Egrang look (Phase 38, owner): the player characters also exist as flat 2D vector
+     characters for the mini games (`nusantara-play-fe/lib/character/flat/`; flat solid colours, no outlines, after the
+     design team's 2D references, never shipped as images): a small 2D skeleton whose poses games animate, a face with
+     blinking and four expressions, the five skin tones, every province's costume (Kepulauan Riau provisional), drawn on
+     a canvas at any size or as a static SVG; a dev-only gallery `/dev/karakter-2d`. Egrang's racers are these
+     characters (the player = the user's gender and skin tone in the variant's costume, Bambu = Jawa Tengah, Batok =
+     Sulawesi Selatan; the computer = the other gender with another skin tone and headwear, its own tag and lane marker),
+     walking on stilts or coconut shells, falling, cheering at "JUARA", disappointed when losing; rules, timing and AI
+     unchanged. Small fixes: "Profil" in the navbar, the village keyboard walks by default and Shift runs, the character
+     page's province name in plain Cinzel, the unused `player.glb` removed. Details in the frontend CLAUDE.md "2D
+     characters (Phase 38)" and "Egrang racers (Phase 38)".
 10. Real rewards, part 1 (Phase 15, backend only): `nusantara-play-be/src/modules/rewards/`. `RewardsService` is the
     ONLY code that changes XP and Points. Every change is one transaction: `pg_advisory_xact_lock` per user, server-built
     idempotency keys (`PROVINCE_ENTER:{userId}:{provinsiKode}`, `PROT_VIEW:{userId}:{protId}`,
@@ -992,6 +1003,9 @@ Phases must not add lint errors in the files they touch. Counts below are the wh
   keeps its no-img-element warning).
 - Backend after Phase 37: unchanged, 218 errors, 29 warnings (every new file is clean; the touched users controller,
   module and spec keep their counts).
+- Frontend after Phase 38: unchanged, 32 errors, 61 warnings (all new and touched source and test files have 0 problems;
+  the removed `CharacterBadge.tsx` had none).
+- Backend after Phase 38: unchanged (only CLAUDE.md and the phase report changed).
 - Frontend `pnpm lint`: 44 errors, 87 warnings. Per rule: @typescript-eslint/no-unused-vars 47 (warn), @typescript-eslint/no-explicit-any 39, @next/next/no-img-element 26 (warn), react-hooks/exhaustive-deps 14 (warn), @typescript-eslint/no-empty-object-type 4, react-hooks/set-state-in-effect 1.
 
 ## Decisions log
@@ -1529,6 +1543,19 @@ Phases must not add lint errors in the files they touch. Counts below are the wh
   curve. The first view keeps its warm background, fog and sky.
 - 2026-12-04: Phase 37 addendum (owner): Egrang Batok touch taps +30 ms until a calibration is stored (mouse, keyboard 0);
   the see-through keeps walls and roofs at about 25 % outside a building; the "JUARA!" flash stays for the winner only.
+- 2026-12-06: 2D characters (Phase 38, owner): the mini games use flat 2D characters built in code after the design team's
+  2D references (never the images; flat solid colours, no strokes), on a 2D skeleton with IK; the user's gender and
+  skin tone come from the Phase 37 choice (games may READ it through `useCharacterChoice()`; nothing about a game is
+  sent, item 11 holds). Egrang: player = the user's character in the variant's costume (Bambu = Jawa Tengah, Batok =
+  Sulawesi Selatan), computer = the other gender, a skin tone two steps away, the "alt" headwear (silver / indigo),
+  told apart by tag, patterned lane marker and headwear, never colour alone. Canvas drawing caches the held figure as
+  one image and the head / torso as images while the limbs move (Egrang A/B within +10 % frame time).
+- 2026-12-06: Phase 38 review decisions (owner): "Profil" is a navbar link (current on `/profile` and
+  `/profile/karakter`); the village keyboard walks by default and runs with Shift (the joystick unchanged); the
+  character page's province name is plain Cinzel (self-hosted, OFL, latin subset; the logotype keeps Cinzel
+  Decorative); the unused `player.glb`, `assets.player` and the Kenney Mini Characters licence entry are removed (scene
+  data fingerprints updated; a test proves only that field changed). The flat 2D character also replaces the Phase 37
+  SVG badge (avatars, the page's still picture, the villages' 2d tier).
 
 ## Phase workflow
 
