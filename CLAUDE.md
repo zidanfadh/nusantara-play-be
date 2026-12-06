@@ -592,6 +592,19 @@ Direct-to-storage uploads, private until published, behind `UPLOAD_MODE` (backen
      unchanged. Small fixes: "Profil" in the navbar, the village keyboard walks by default and Shift runs, the character
      page's province name in plain Cinzel, the unused `player.glb` removed. Details in the frontend CLAUDE.md "2D
      characters (Phase 38)" and "Egrang racers (Phase 38)".
+   - Dapur Rasa (Phase 39, the boss's concept with the owner's design): the fourth self-hosted game, `/main/dapur-rasa`
+     (public, listed on `/main`), a regional cooking and serving game in a warung of the chosen province (Aceh,
+     Sumatera Selatan, Kepulauan Riau, Jawa Tengah, Sulawesi Selatan; four dishes each, flat food drawn in code). In 3
+     minutes orders keep coming: build each dish on the plate from the trays, cook what needs cooking at up to two
+     stoves (it burns if left), serve it to the right customer; 3 lives, a wrong dish costs one, an impatient customer
+     leaves without costing one; points by complexity, speed and combo, a special customer tips, the last 45 s are
+     "Jam Sibuk!". Customers are the Phase 38 flat characters in the province's costume (some guests from other
+     provinces), the cook is the user's character. Mudah / Sedang / Sulit tuned with a documented simulated player;
+     synthesized sound; touch, mouse, keyboard and screen readers. Every village has a "Warung Dapur Rasa" that opens it
+     with that province (Aceh's "Game segera hadir" sign is replaced; the scene engine has several game spots per
+     village), the intro bumper a "Main Dapur Rasa" button. ALL menus, facts and rules await curator review
+     (`nusantara-play-fe/lib/games/dapur-rasa/texts.ts`, `rules.ts`). Records nothing (item 11). Fix: Egrang name tags
+     keep off the finish banner and the HUD chips. Details in the frontend CLAUDE.md "Dapur Rasa (Phase 39)".
 10. Real rewards, part 1 (Phase 15, backend only): `nusantara-play-be/src/modules/rewards/`. `RewardsService` is the
     ONLY code that changes XP and Points. Every change is one transaction: `pg_advisory_xact_lock` per user, server-built
     idempotency keys (`PROVINCE_ENTER:{userId}:{provinsiKode}`, `PROT_VIEW:{userId}:{protId}`,
@@ -623,6 +636,9 @@ Direct-to-storage uploads, private until published, behind `UPLOAD_MODE` (backen
     the network or imports API code. Gasing (Phase 20) follows the same rule: `localStorage['games.gasing.settings.v1']`
     (mode, level) and `localStorage['games.gasing.tutorialSeen.v1']` only; Egrang (Phase 23) `localStorage['games.egrang.settings.v1']`
     (variant, level) and `localStorage['games.egrang.tutorialSeen.v1']` only (plus the shared sound choice `np_sound_muted_v1`).
+    Dapur Rasa (Phase 39): `localStorage['games.dapur-rasa.settings.v1']` (province, difficulty),
+    `['games.dapur-rasa.tutorialSeen.v1']` and `['games.dapur-rasa.best.v1']` (the best score per province and difficulty,
+    shown on the end screen of this browser only, never sent anywhere).
     A later phase may add rewards for games, but only through server-verified results
     (item 10: browser-reported results never give Points, and a game result reported by the browser is not proof).
 
@@ -1006,6 +1022,9 @@ Phases must not add lint errors in the files they touch. Counts below are the wh
 - Frontend after Phase 38: unchanged, 32 errors, 61 warnings (all new and touched source and test files have 0 problems;
   the removed `CharacterBadge.tsx` had none).
 - Backend after Phase 38: unchanged (only CLAUDE.md and the phase report changed).
+- Frontend after Phase 39: unchanged, 32 errors, 61 warnings (all 67 new and touched source and test files have 0
+  problems; the same files as on `main`).
+- Backend after Phase 39: unchanged (only CLAUDE.md and the phase report changed).
 - Frontend `pnpm lint`: 44 errors, 87 warnings. Per rule: @typescript-eslint/no-unused-vars 47 (warn), @typescript-eslint/no-explicit-any 39, @next/next/no-img-element 26 (warn), react-hooks/exhaustive-deps 14 (warn), @typescript-eslint/no-empty-object-type 4, react-hooks/set-state-in-effect 1.
 
 ## Decisions log
@@ -1556,6 +1575,16 @@ Phases must not add lint errors in the files they touch. Counts below are the wh
   Decorative); the unused `player.glb`, `assets.player` and the Kenney Mini Characters licence entry are removed (scene
   data fingerprints updated; a test proves only that field changed). The flat 2D character also replaces the Phase 37
   SVG badge (avatars, the page's still picture, the villages' 2d tier).
+
+- 2026-12-06: Dapur Rasa (Phase 39, the boss's rules + the owner's design): 3 minutes, orders keep coming, 3 lives,
+  a wrong dish costs a life, points for every correct dish. Decisions: recipes are multisets (a component may be needed
+  twice); a base (rice, a bowl of broth, noodles) must go first and is refused on a non-empty plate ("Alas dulu", no
+  penalty) instead of turning into a wrong dish later; a wrong dish clears the plate and the customer keeps waiting;
+  only FAST correct serves (≥ 40 % patience left) extend the combo; 1 star for any dish served, 2 and 3 stars by fixed
+  score thresholds per difficulty; a local best score per province and difficulty (browser only). Steaming (`kukus`)
+  is a fourth stove method for Aceh's timphan. The order ticket always shows the components (the name alone does not
+  tell a player what to build). Every village gets a "Warung Dapur Rasa" game spot (Aceh's sign replaced), appended
+  after everything else so the other fingerprints stay. Tuned with a documented simulated player.
 
 ## Phase workflow
 
