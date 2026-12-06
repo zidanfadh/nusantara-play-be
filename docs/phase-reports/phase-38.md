@@ -112,8 +112,10 @@ Backend (nusantara-play-be):
 
 - The Canva design "Tampilan Baru Egrang Bambu / Batok" is not on this machine; the prompt's description was followed.
 - No `.mp4`: there is no ffmpeg under `D:/tools/ffmpeg` (the recordings are `.webm`).
-- The production gallery (`?debug=1`) shows no reference images by design (they are never shipped); the reference
-  comparison screenshots were made with the dev server and as sheets (section 8.2).
+- The production gallery (`?debug=1`) shows no reference images by design (they are never shipped). The reference
+  comparisons are sheets (each reference next to renders of the same SVG the gallery shows, section 8.2), not
+  screenshots of the gallery in development (the dev-server path is covered by `tests/character/flat-gallery.test.tsx`
+  but was not run in a browser).
 
 ## 6. Verification
 
