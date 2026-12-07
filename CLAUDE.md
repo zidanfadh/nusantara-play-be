@@ -633,6 +633,22 @@ Direct-to-storage uploads, private until published, behind `UPLOAD_MODE` (backen
      costumes now load per province (each game downloads only the costumes it shows), and in Gasing, Congklak and Egrang
      the player wears the costume of the village the game was opened from. Records nothing (item 11). Details in the
      frontend CLAUDE.md "Engklek (Phase 41)".
+   - Lagu Daerah (Phase 42): the seventh self-hosted game, `/main/lagu-daerah` (public, listed on `/main`), a rhythm game
+     on regional songs played with gamelan: notes fall down lanes themed as instruments (gambang, bonang, saron, siter)
+     and the player taps them on the hit line ("Pas!" / "Bagus" / "Meleset"); each tap plays the note in its lane's
+     instrument, so the player plays the melody, and a soft suling sings every note the player misses. Mudah (2 lanes),
+     Sedang (3), Sulit (4 lanes and held notes), and "Mode dengar" (one big button, tap on the beat, a live region for
+     screen readers); a "Semangat" meter (the audience) ends Sedang and Sulit when it empties ("Coba lagi"); a karaoke
+     line; a tap-along calibration per device (touch +30 ms until calibrated, as Egrang Batok). Songs are DATA: a song
+     file in not angka (`nusantara-play-fe/lib/games/lagu-daerah/songs/`), validated by a schema; the content team
+     submits songs as text following `nusantara-play-fe/docs/lagu-daerah/FORMAT.md` (Indonesian, with a rights / origin /
+     melody-check checklist). **Song rights rule (owner)**: only songs the project has cleared go into the game; Phase 42
+     has exactly one, "Cublak-Cublak Suweng" (Jawa Tengah, traditional, often attributed to Sunan Giri: stated as an
+     attribution, never as a fact), whose melody was written from memory and is marked "melodi perlu dicek oleh
+     pemusik/kurator", curator status "menunggu tinjauan". The other four provinces show "Lagu segera hadir" (no title, no
+     melody). No village spot; the Jawa Tengah village lists "Lagu Daerah" as a link on its 2d tier and in its
+     screen-reader list. The intro bumper shows seven game buttons. Engklek's keyboard power also steps with ↑ / ↓ (Enter
+     throws). Records nothing (item 11). Details in the frontend CLAUDE.md "Lagu Daerah (Phase 42)".
 10. Real rewards, part 1 (Phase 15, backend only): `nusantara-play-be/src/modules/rewards/`. `RewardsService` is the
     ONLY code that changes XP and Points. Every change is one transaction: `pg_advisory_xact_lock` per user, server-built
     idempotency keys (`PROVINCE_ENTER:{userId}:{provinsiKode}`, `PROT_VIEW:{userId}:{protId}`,
@@ -673,6 +689,9 @@ Direct-to-storage uploads, private until published, behind `UPLOAD_MODE` (backen
     Engklek (Phase 41): `localStorage['games.engklek.settings.v1']` (province, difficulty, the "Bantuan waktu" assist),
     `['games.engklek.tutorialSeen.v1']` and `['games.engklek.best.v1']` (best per province and difficulty, never for a
     game with the assist).
+    Lagu Daerah (Phase 42): `localStorage['games.lagu-daerah.settings.v1']` (province, song, difficulty, lyrics on / off,
+    Mode dengar, this device's calibration offset), `['games.lagu-daerah.tutorialSeen.v1']` and
+    `['games.lagu-daerah.best.v1']` (best per song and mode, never for a song that ended early).
     A later phase may add rewards for games, but only through server-verified results
     (item 10: browser-reported results never give Points, and a game result reported by the browser is not proof).
 
@@ -1065,6 +1084,9 @@ Phases must not add lint errors in the files they touch. Counts below are the wh
 - Frontend after Phase 41: unchanged, 32 errors, 61 warnings (none of the 73 new and touched source and test files has a
   problem; the same 50 files as on `main` have problems).
 - Backend after Phase 41: unchanged (only CLAUDE.md and the phase report changed).
+- Frontend after Phase 42: unchanged, 32 errors, 61 warnings (none of the new and touched source and test files has a
+  problem; the same 50 files as on `main` have problems).
+- Backend after Phase 42: unchanged (only CLAUDE.md and the phase report changed).
 - Frontend `pnpm lint`: 44 errors, 87 warnings. Per rule: @typescript-eslint/no-unused-vars 47 (warn), @typescript-eslint/no-explicit-any 39, @next/next/no-img-element 26 (warn), react-hooks/exhaustive-deps 14 (warn), @typescript-eslint/no-empty-object-type 4, react-hooks/set-state-in-effect 1.
 
 ## Decisions log
@@ -1649,6 +1671,22 @@ Phases must not add lint errors in the files they touch. Counts below are the wh
   costumes load per province (plain stays in the core as the placeholder); in Gasing, Congklak and Egrang the player's
   costume follows the village a game was opened from (`provinsi=` or `from=jelajah-<slug>`), from `/main` the defaults
   stay; opponents stay from another province.
+- 2026-12-07: Lagu Daerah (Phase 42): songs are plain data in not angka (1–7, octave dots, `.` rest, `-` hold, `[ ]` a
+  shared beat, `|` bars checked) with syllable-aligned lyrics, validated by a schema; charts are generated from the
+  melody (deterministic; lanes follow the contour, higher → right; per-song hand overrides). Windows ±50 / ±100 / ±150 ms
+  (Pas / Bagus / Meleset); one song clock on the AudioContext's heard time (performance.now() without sound), taps judged
+  at their own timestamp minus the device offset, sounds scheduled on the same clock; pause stops the clock and resume
+  counts three beats and goes on where it stopped. Missed notes are still sung by a soft suling guide. Tuned with a
+  documented simulated player (Sedang median 87 % accuracy, 87 % of songs finished; Sulit 79 %).
+- 2026-12-07: Song rights (owner, fixed): only songs the project has cleared go into the game; Phase 42 has only
+  "Cublak-Cublak Suweng" (Jawa Tengah; traditional, often attributed to Sunan Giri, no living author); no other song, not
+  even as a placeholder. Every song carries title, province, origin, "pencipta: tradisional / NN", the melody's source,
+  who checked it and a curator status; an attribution is never presented as certain. The melody of Cublak-Cublak Suweng
+  was written from memory (no recording or arrangement fetched) and waits for a musician / curator.
+- 2026-12-07: The Gasing / Congklak JS budget is now +19 KB gzip over their pre-Phase-40 size (owner, accepted: both
+  games show two provinces' costumes). The intro bumper's game scene settles within about 0.45 s (seven buttons), so an
+  accessibility check 600 ms in reads the final colours. Engklek's keyboard power also steps with ArrowUp / ArrowDown
+  and Enter throws (the hold-Space cycle stays).
 
 ## Phase workflow
 
