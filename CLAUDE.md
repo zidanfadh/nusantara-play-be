@@ -618,6 +618,21 @@ Direct-to-storage uploads, private until published, behind `UPLOAD_MODE` (backen
      Dapur Rasa"; the intro bumper shows five game buttons. Gasing and Congklak show their players as flat 2D characters
      too (reactions, the turn by pose and text), and Dapur Rasa's start screen shows the local best. Records nothing
      (item 11). Details in the frontend CLAUDE.md "Galasin (Phase 40)".
+   - Engklek (Phase 41, the boss's rules with the owner's design): the sixth self-hosted game, `/main/engklek` (public,
+     listed on `/main`), on a 9-box engklek court drawn in chalk (single boxes 1, 2, 3, 6; side by side 4-5 and 7-8; the
+     head 9). Each turn the player throws the gacuk (a tile shard) into the target box by dragging back and releasing (or
+     arrows + holding Space); it must stop fully inside the box, off the lines. Then the player hops with the two big
+     buttons "1 KAKI" (single boxes) and "2 KAKI" (double rows, the head, home), jumps over the gacuk's box, turns at the
+     top, picks the gacuk up with "Ambil" on the way back and hops home: the box is cleared. A wrong button, stepping on
+     the gacuk's box, losing balance on one foot (a wobble meter) or a throw onto a line is a "Meleset"; three end the
+     game; after all nine a bonus "Sawah" throw. HUD "Skor" and "Meleset n/3" (the boss's words). Mudah / Sedang / Sulit
+     tuned with a documented simulated player; "Bantuan waktu" (wider balance window, the aim guide everywhere, no best
+     score). No archive record of engklek exists: "Tentang permainan" and every rule await curator review
+     (`nusantara-play-fe/lib/games/engklek/texts.ts`, `rules.ts`). Every village has a "Lapangan Engklek" (a flat chalk
+     court with a sign) that opens it in that province; the intro bumper shows six game buttons. The flat character
+     costumes now load per province (each game downloads only the costumes it shows), and in Gasing, Congklak and Egrang
+     the player wears the costume of the village the game was opened from. Records nothing (item 11). Details in the
+     frontend CLAUDE.md "Engklek (Phase 41)".
 10. Real rewards, part 1 (Phase 15, backend only): `nusantara-play-be/src/modules/rewards/`. `RewardsService` is the
     ONLY code that changes XP and Points. Every change is one transaction: `pg_advisory_xact_lock` per user, server-built
     idempotency keys (`PROVINCE_ENTER:{userId}:{provinsiKode}`, `PROT_VIEW:{userId}:{protId}`,
@@ -655,6 +670,9 @@ Direct-to-storage uploads, private until published, behind `UPLOAD_MODE` (backen
     `localStorage['games.galasin.settings.v1']` (province, difficulty, the "Bantuan waktu" assist),
     `['games.galasin.tutorialSeen.v1']` and `['games.galasin.best.v1']` (best per province and difficulty, never for a
     run with the assist; start and end screens). Dapur Rasa's best also shows on its start screen since Phase 40.
+    Engklek (Phase 41): `localStorage['games.engklek.settings.v1']` (province, difficulty, the "Bantuan waktu" assist),
+    `['games.engklek.tutorialSeen.v1']` and `['games.engklek.best.v1']` (best per province and difficulty, never for a
+    game with the assist).
     A later phase may add rewards for games, but only through server-verified results
     (item 10: browser-reported results never give Points, and a game result reported by the browser is not proof).
 
@@ -1044,6 +1062,9 @@ Phases must not add lint errors in the files they touch. Counts below are the wh
 - Frontend after Phase 40: unchanged, 32 errors, 61 warnings (all 65 new and touched source and test files, all with 0
   problems; the same 50 files as on `main` have problems).
 - Backend after Phase 40: unchanged (only CLAUDE.md and the phase report changed).
+- Frontend after Phase 41: unchanged, 32 errors, 61 warnings (none of the 73 new and touched source and test files has a
+  problem; the same 50 files as on `main` have problems).
+- Backend after Phase 41: unchanged (only CLAUDE.md and the phase report changed).
 - Frontend `pnpm lint`: 44 errors, 87 warnings. Per rule: @typescript-eslint/no-unused-vars 47 (warn), @typescript-eslint/no-explicit-any 39, @next/next/no-img-element 26 (warn), react-hooks/exhaustive-deps 14 (warn), @typescript-eslint/no-empty-object-type 4, react-hooks/set-state-in-effect 1.
 
 ## Decisions log
@@ -1615,6 +1636,19 @@ Phases must not add lint errors in the files they touch. Counts below are the wh
   Kepulauan Riau's costume, the record's province; Congklak: Sumatera Selatan's, the village with its pavilion; the
   opponent another province per match). The warung's sign carries its name; Dapur Rasa's start screen shows the local
   best; its live canvas is capped at 1.6 MP.
+- 2026-12-07: Engklek (Phase 41, the boss's fixed rules + the owner's design): a 9-box court (1, 2, 3 single, 4-5
+  double, 6 single, 7-8 double, 9 the head); the throw is a slingshot drag (the pull's direction and length) and must
+  REST fully inside the target box (a seeded slide, longer on packed earth than on sand, and a small scatter); one press
+  = one row: 1 KAKI on single boxes, 2 KAKI on double rows, the head and home; the gacuk's single box or the head is
+  jumped over, a double row with the gacuk takes one foot in the free box; "Ambil" at the row before the gacuk on the way
+  back; balance on one foot is a wobble that grows from the landing (a press inside the short settle is "too early" and
+  adds wobble, the bend adds wobble); on two feet the player may rest (a short rest keeps a bonus). A Meleset ends the
+  turn (the target stays), three end the game, all nine give one bonus "Sawah" throw. "Bantuan waktu" = wider balance
+  window + the aim guide everywhere, no best score. No archive record: the regional names are listed as unverified,
+  without regions. Villages get a flat "Lapangan Engklek" (no collider except its sign), appended last. The flat
+  costumes load per province (plain stays in the core as the placeholder); in Gasing, Congklak and Egrang the player's
+  costume follows the village a game was opened from (`provinsi=` or `from=jelajah-<slug>`), from `/main` the defaults
+  stay; opponents stay from another province.
 
 ## Phase workflow
 
