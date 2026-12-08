@@ -649,6 +649,18 @@ Direct-to-storage uploads, private until published, behind `UPLOAD_MODE` (backen
      melody). No village spot; the Jawa Tengah village lists "Lagu Daerah" as a link on its 2d tier and in its
      screen-reader list. The intro bumper shows seven game buttons. Engklek's keyboard power also steps with ↑ / ↓ (Enter
      throws). Records nothing (item 11). Details in the frontend CLAUDE.md "Lagu Daerah (Phase 42)".
+   - Playtest fixes (Phase 43, the boss's notes): every game has one back control ("← Semua game", or "Kembali ke desa" /
+     "Kembali ke peta" when opened from Jelajah); during a round it pauses the game and asks first ("Permainan dijeda":
+     Lanjut, Main ulang, Keluar), and the browser's or Android's back gesture opens the same sheet (one guard history
+     entry, never one per round). Engklek: a guided first turn (an animated hand for the throw, "Tekan tombol yang
+     menyala"; a practice Meleset is not counted), a hint line and a glowing button (Mudah at once, Sedang after 2 s,
+     Sulit never), Meleset 5 / 4 / 3 and an easier Mudah and Sedang. Dapur Rasa Sulit: two plates, three stoves, faster
+     arrivals and a heart back after five correct dishes in a row; every round that runs out of time ends with
+     "Waktu habis!", a kentongan and the gong. Lagu Daerah on phones: the song clock starts only once the phone's audio
+     really plays ("Ketuk untuk mulai suara"; "Suara terhenti — ketuk untuk lanjut" if it stops), never ends at once,
+     "Main lagi" resets fully, fewer voices on touch screens, a one-time calibration suggestion, and a `?debug=1` panel
+     with "Salin info" for testers; Cublak-Cublak Suweng's melody and lyrics now come from the content team's submission
+     (a published not angka; still "melodi perlu dicek"). Details in the frontend CLAUDE.md sections marked Phase 43.
 10. Real rewards, part 1 (Phase 15, backend only): `nusantara-play-be/src/modules/rewards/`. `RewardsService` is the
     ONLY code that changes XP and Points. Every change is one transaction: `pg_advisory_xact_lock` per user, server-built
     idempotency keys (`PROVINCE_ENTER:{userId}:{provinsiKode}`, `PROT_VIEW:{userId}:{protId}`,
@@ -692,6 +704,8 @@ Direct-to-storage uploads, private until published, behind `UPLOAD_MODE` (backen
     Lagu Daerah (Phase 42): `localStorage['games.lagu-daerah.settings.v1']` (province, song, difficulty, lyrics on / off,
     Mode dengar, this device's calibration offset), `['games.lagu-daerah.tutorialSeen.v1']` and
     `['games.lagu-daerah.best.v1']` (best per song and mode, never for a song that ended early).
+    Phase 43: `localStorage['games.engklek.guidedSeen.v1']` (the guided first turn was seen) and
+    `['games.lagu-daerah.touchCalSuggested.v1']` (the calibration was suggested once on this touch device).
     A later phase may add rewards for games, but only through server-verified results
     (item 10: browser-reported results never give Points, and a game result reported by the browser is not proof).
 
@@ -1087,6 +1101,9 @@ Phases must not add lint errors in the files they touch. Counts below are the wh
 - Frontend after Phase 42: unchanged, 32 errors, 61 warnings (none of the new and touched source and test files has a
   problem; the same 50 files as on `main` have problems).
 - Backend after Phase 42: unchanged (only CLAUDE.md and the phase report changed).
+- Frontend after Phase 43: unchanged, 32 errors, 61 warnings (none of the new and touched source and test files has a
+  problem; the same files as on `main` have problems, compared by file name).
+- Backend after Phase 43: unchanged (only CLAUDE.md and the phase report changed).
 - Frontend `pnpm lint`: 44 errors, 87 warnings. Per rule: @typescript-eslint/no-unused-vars 47 (warn), @typescript-eslint/no-explicit-any 39, @next/next/no-img-element 26 (warn), react-hooks/exhaustive-deps 14 (warn), @typescript-eslint/no-empty-object-type 4, react-hooks/set-state-in-effect 1.
 
 ## Decisions log
@@ -1687,6 +1704,23 @@ Phases must not add lint errors in the files they touch. Counts below are the wh
   games show two provinces' costumes). The intro bumper's game scene settles within about 0.45 s (seven buttons), so an
   accessibility check 600 ms in reads the final colours. Engklek's keyboard power also steps with ArrowUp / ArrowDown
   and Enter throws (the hold-Space cycle stays).
+- 2026-12-08: One back control in every game (Phase 43, boss's playtest): a link outside a round, a pause sheet during
+  one (Lanjut focused, Main ulang, Keluar); the browser / Android back gesture opens the same sheet through ONE guard
+  history entry while a round runs (popped when it ends, never one per round). Leaving never saves anything.
+- 2026-12-08: Engklek onboarding (Phase 43): a guided first turn per browser (a practice Meleset is not counted), a hint
+  line, a glowing button (Mudah at once, Sedang after 2 s, Sulit never), Meleset 5 / 4 / 3, Mudah picks the gacuk up by
+  itself; Sulit unchanged. Mudah now finishes all nine boxes in 94 % of simulated games, above the requested ~75 %:
+  every requested help together overshoots (owner to decide; Phase 43 report).
+- 2026-12-08: Dapur Rasa Sulit (Phase 43): two plates (switch with a tap, Q or Tab), three stoves (keys 8, 9, 0),
+  arrivals 5.5 → 3.8 s, stars 8,000 / 12,000, and a heart back after five correct serves in a row (`lifeBack`, an
+  addition to keep lives lost under 3 %: owner to confirm). Mudah and Sedang unchanged. A round that runs out of time
+  shows "Waktu habis!" for 1.2 s with a kentongan and the gong before the end screen.
+- 2026-12-08: Lagu Daerah on phones (Phase 43): the song clock runs on the heard audio time only once the context runs
+  AND advances; until then the page asks for a tap; a stalled context pauses the song; the song never jumps and never
+  ends without real progress; the output timestamp is used only when it agrees with currentTime. Touch devices get a
+  12-voice cap (24 elsewhere). Cublak-Cublak Suweng's melody and lyrics now come from the content team's submission
+  (`docs/lagu-daerah/submissions/`, a published not angka), imported unchanged with the Phase 42 parser; it still waits
+  for a musician / curator ("Dicek oleh" empty).
 
 ## Phase workflow
 
