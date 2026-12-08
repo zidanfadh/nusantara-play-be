@@ -385,3 +385,104 @@ are unchanged.
 
 **Yes**, with the real-phone checks in section 7 as the first thing to do on the preview. Nothing blocks the next phase.
 The open questions are owner decisions on tuning; none of them blocks merging.
+
+## Addendum (three items, same branch)
+
+Requested after the report above: map flag labels with province names (boss), Lagu Daerah Sedang and Sulit charting
+different notes again (owner), and an end-of-match sound in Gasing and Congklak.
+
+### Commits (frontend, `phase-43-playtest-fixes`, not pushed)
+
+| Commit | What |
+|---|---|
+| 41e6da0 | Map flags show the province names; a short form or a raised pole where flags collide |
+| 1ff18c3 | Lagu Daerah: Sedang leaves out half of the weak-beat notes; stars retuned |
+| c145802 | Gong and end phrase at the end of a Gasing or Congklak match |
+| 62a2250 | Marker positions memoizable for the React compiler (lint) |
+| 3ad64e5 | A map flag never covers another marker's pole |
+| 29fa633 | CLAUDE.md |
+
+Backend: this report and CLAUDE.md (shared sections identical, md5 a4b41b2d… in both repos).
+
+### 1. Map flag labels
+
+- The flags read "★ " + the province's display name from `ENTERABLE_PROVINCES` (`markerLabel`): ★ Aceh, ★ Sumatera Selatan,
+  ★ Kepulauan Riau, ★ Jawa Tengah, ★ Sulawesi Selatan. The short forms are data in the same list (Sumsel, Kepri, Jateng,
+  Sulsel; Aceh needs none). Same ★, same flag style.
+- Collisions: `lib/jelajah/marker-layout.ts` `layoutMarkers` (pure, 6 tests) checks each flag against the other flags,
+  the other markers' poles and the HUD (`[data-toast-avoid]`). Only a flag that collides gets its short form; whatever
+  still overlaps gets a raised pole. A label is never hidden. Map3D measures both forms once (re-measured on resize and
+  font load) and lays out every frame; Map2D runs the same resolver in map units.
+- Measured (production build, 390x844, 844x390, 1440x900 × light / dark × full / lite / 2d = 18 runs):
+  - 5 of 5 flags visible everywhere; no flag overlaps another flag, a pole or the HUD; nothing off screen.
+  - axe 0 violations on /jelajah (full and 2d tiers, both themes).
+  - Enter on the Jawa Tengah flag selects it (`aria-pressed="true"`).
+  - 0 page errors, 0 production requests (all blocked).
+  - The only short form: "★ Jateng" on the phone's 3D map (full and lite). The full "Jawa Tengah" flag covered
+    Sulawesi Selatan's pole and dot there.
+  - No pole lifts were needed in any viewport.
+  - Screenshots: `D:/dev-cache/screens/phase-43/map/` (18 files).
+- Accessible names changed from "Sumatera Selatan, provinsi pilot" / "<name>, desa virtual" to "Desa <name>, bisa
+  dimasuki" (`markerAriaLabel`), as in the request's example. Keyboard and click behaviour unchanged.
+- Legend: "Bendera ★ dengan nama provinsi: desa virtual, bisa dimasuki".
+- **Where "Pilot" remains:** the hub's province list badge (`JelajahHub.tsx`, "Pilot" vs "Desa") and the province card's
+  "Provinsi pilot" (`ProvinceCard.tsx`). It no longer appears on the map labels.
+- Fingerprint and scene tests unchanged and passing; the label tests (`enterable-provinces`, `paper-map2d`) were updated.
+
+### 2. Lagu Daerah: Sedang vs Sulit
+
+- Sulit keeps every note (147, 4 lanes, 12 holds).
+- Sedang (`mostNotes`, `ModeRules.weakDrop` 0.5) drops every second weak-beat note (beats 2 and 4) with an accumulator,
+  so the result is deterministic. It never drops two notes in a row or a lyric line's first note, and it keeps the old
+  rule for off-beat repeated pitches. Result: 117 notes = 79.6 % of Sulit. Other shares tried: 0.3 → 87.8 %, 0.6 → 75.5 %.
+  The test checks the 75–85 % band and that every dropped note is a weak beat, never a line start and never next to
+  another dropped note.
+- Tuning (sim player, 300 songs, touch):
+
+| Mode | Notes | Accuracy p10 / p50 / p90 | Finished | Stars 0 / 1 / 2 / 3 |
+|---|---|---|---|---|
+| Sedang before (147 notes) | 147 | 76.5 / 88.6 / 92.6 | 82.3 % | 4 / 18 / 61 / 17 % |
+| Sedang now | 117 | 78.1 / 88.3 / 93.1 | 87.0 % | 2 / 21 / 56 / 21 % |
+| Sulit (unchanged) | 147 | 67.6 / 80.6 / 86.2 | 78 % | 5 / 14 / 64 / 17 % |
+
+  The star counts for "Sedang now" were measured with the old thresholds (60 / 83 / 92). The thresholds that give
+  Phase 42's shares on the new chart are 64.4 / 83.0 / 92.6, so Sedang's stars are now **64 / 83 / 93**. Sulit stays
+  inside its 72–82 % band (median 80.6 %).
+- This answers open question 4 for Sedang. Sulit's difficulty itself did not change.
+
+### 3. Gasing and Congklak end-of-match sound
+
+- The gong plus the end phrase, synthesized on the Phase 21 engine:
+  - win: three rising saron notes;
+  - lose: two falling bonang notes;
+  - draw: one saron note, then one bonang note on the same pitch. This draw phrase is my choice; the other games have no
+    draw phrase to copy.
+- Implementation: `lib/games/end-sound.ts` and `components/games/shared/use-match-end-sound.ts`.
+- Mute: the shared choice (`np_sound_muted_v1`); muted means no AudioContext at all.
+- Activation: these games have no sound button and the request asked for no visual change. Instead, any tap or key on
+  the page wakes the audio, unless the visitor muted sound in another game. The sound plays only while the session is on.
+- Measured (production build, both games played to the end, 3 viewports × 2 themes, plus muted runs on the phone):
+  - The gong and 3 notes started at every match end. For Congklak this is 0.7–0.8 s after the board's `data-over`.
+  - Muted: 0 sources and 0 AudioContexts.
+  - axe 0 violations on both end screens.
+  - 0 page errors.
+  - Screenshots: `D:/dev-cache/screens/phase-43/end/`.
+  - One first-run Congklak landscape result showed 0 sound starts. The script had recorded the end moment after the
+    sound started; three reruns with a wider window found the sound every time.
+
+### Verification
+
+| Check | Result |
+|---|---|
+| `pnpm test` | 159 files, 2,287 tests passed |
+| `tsc --noEmit` | 0 errors |
+| `pnpm lint` | 32 errors, 61 warnings: unchanged, no new problems |
+| `pnpm check:jelajah` | OK |
+| `pnpm build` (production) | exit 0 |
+| axe /jelajah | 0 violations (3 viewports × 2 themes, full and 2d) |
+| axe Gasing / Congklak end screens | 0 violations (3 viewports × 2 themes) |
+
+No backend was running (Docker unavailable): the browser checks mocked `/backend-api` locally and used the fake
+Supabase login. Production was never contacted. Nothing was pushed.
+
+Disk: before the addendum C: 10.3 GB, D: 334.28 GB free; after it C: 10.27 GB, D: 334.25 GB free.

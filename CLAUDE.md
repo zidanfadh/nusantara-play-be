@@ -454,7 +454,8 @@ Direct-to-storage uploads, private until published, behind `UPLOAD_MODE` (backen
      arena that opens `/main/gasing`), Jawa Tengah (a stepped-roof pendopo, rice terraces, a volcano in the haze, bamboo)
      and Sulawesi Selatan (a pinisi-like boat on the beach, raised houses with tiered gables). Buildings are loose hints
      ("terinspirasi"), never named in the UI. Provinces without a playable game show a "Game segera hadir" sign (no
-     button). Sumatera Selatan stays the unchanged pilot. Every enterable province is marked on the map ("★ Desa") and has
+     button). Sumatera Selatan stays the unchanged pilot. Every enterable province is marked on the map ("★ Desa"; since
+     Phase 43 "★" + its province name) and has
      its own simulated Paspor stamp design. Jawa Barat has no scene (its only published record is a test record).
      Details in the frontend CLAUDE.md "More provinces (Phase 22)".
    - Sound (Phase 21): the concept film and the intro bumper have a gamelan-inspired score and synced sound effects,
@@ -660,7 +661,10 @@ Direct-to-storage uploads, private until published, behind `UPLOAD_MODE` (backen
      really plays ("Ketuk untuk mulai suara"; "Suara terhenti — ketuk untuk lanjut" if it stops), never ends at once,
      "Main lagi" resets fully, fewer voices on touch screens, a one-time calibration suggestion, and a `?debug=1` panel
      with "Salin info" for testers; Cublak-Cublak Suweng's melody and lyrics now come from the content team's submission
-     (a published not angka; still "melodi perlu dicek"). Details in the frontend CLAUDE.md sections marked Phase 43.
+     (a published not angka; still "melodi perlu dicek"). Addendum: the map's flags read the province name ("★ Jawa
+     Tengah"; a short form such as "★ Jateng" only where flags would collide; never hidden); Lagu Daerah Sedang charts
+     about 80 % of Sulit's notes again (half of the weak-beat notes dropped, stars 64 / 83 / 93); Gasing and Congklak
+     play the gong and the end phrase at the end of a match. Details in the frontend CLAUDE.md sections marked Phase 43.
 10. Real rewards, part 1 (Phase 15, backend only): `nusantara-play-be/src/modules/rewards/`. `RewardsService` is the
     ONLY code that changes XP and Points. Every change is one transaction: `pg_advisory_xact_lock` per user, server-built
     idempotency keys (`PROVINCE_ENTER:{userId}:{provinsiKode}`, `PROT_VIEW:{userId}:{protId}`,
@@ -1721,6 +1725,16 @@ Phases must not add lint errors in the files they touch. Counts below are the wh
   12-voice cap (24 elsewhere). Cublak-Cublak Suweng's melody and lyrics now come from the content team's submission
   (`docs/lagu-daerah/submissions/`, a published not angka), imported unchanged with the Phase 42 parser; it still waits
   for a musician / curator ("Dicek oleh" empty).
+- 2026-12-08: Map flags show the province name (Phase 43 addendum, boss): "★ Aceh", "★ Sumatera Selatan", … from the
+  data; a short form from the data only on the tier and viewport where flags collide (measured: phone 3D "★ Jateng"),
+  then a pole lift; never hidden. Accessible names "Desa <provinsi>, bisa dimasuki". "Pilot" left the map labels.
+- 2026-12-08: Lagu Daerah Sedang vs Sulit (Phase 43 addendum, owner): Sulit keeps every note; Sedang drops every
+  second weak-beat note (accumulator, share 0.5), never two in a row, never a line's first note: 117 of 147 (79.6 %);
+  Sedang stars 64 / 83 / 93 keep the Phase 42 shares.
+- 2026-12-08: Gasing and Congklak end-of-match sound (Phase 43 addendum): the gong + the end phrase (win rising saron,
+  lose two falling bonang notes, draw one saron + one bonang note on the same pitch), the shared engine and mute key,
+  no toggle in those games (they never had one): the sound starts only if the audio context runs after a gesture on the
+  page, and a muted choice creates no AudioContext. No visual change.
 
 ## Phase workflow
 
