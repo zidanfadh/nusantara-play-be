@@ -83,3 +83,15 @@ the Joglo and Belah Bubung stair scrolls 1.7 cm above the side walls' last segme
 
 **Side trims 2 mm to 2 cm proud of walls, and the sign text planes 2 to 4 mm off their boards**: fine at 24-bit depth
 (the resolution at the fog end is 0.76 mm).
+
+## Step 1: Fix (FE 7309a5c)
+
+- **The floor**: `plinth()`'s top band is a frame of four boxes round the body (the body's top is the floor, cream
+  as in the reference; the band shows as the dark edge line). Fixes the three Joglo houses and the Joglo gate.
+- **Every other exactly coplanar pair** separated (≥ 2 cm for stacked flat faces, ≥ 4 mm for decals) or removed where
+  hidden: see the FE commit message and the fingerprint comments (`PHASE_44` in `tests/jelajah/province-identity.test.ts`).
+- **Blob shadows** 0.045 / 0.05 → `BLOB_SHADOW_Y` 0.054 (were 3 mm over the arena disc / in the egrang border's plane).
+- **Camera**: near stays 0.5 m (`CAMERA_NEAR`, `lib/jelajah/engine/depth-layers.ts`): the camera may be 0.5 m above
+  the ground at a 12° pitch, so near can rise at most to ≈ 0.75 m (step × 0.67), which cannot fix exactly coplanar faces.
+- **Test**: `tests/jelajah/coplanar-surfaces.test.ts` (every village, full and lite; decal allowlist with offsets; no
+  stale allowlist entries; blob heights; a synthetic check that it finds the old slab band).
