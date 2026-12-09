@@ -665,6 +665,12 @@ Direct-to-storage uploads, private until published, behind `UPLOAD_MODE` (backen
      Tengah"; a short form such as "★ Jateng" only where flags would collide; never hidden); Lagu Daerah Sedang charts
      about 80 % of Sulit's notes again (half of the weak-beat notes dropped, stars 64 / 83 / 93); Gasing and Congklak
      play the gong and the end phrase at the end of a match. Details in the frontend CLAUDE.md sections marked Phase 43.
+   - Floor stripes fix (Phase 44, user report: dense white stripes on the Joglo veranda floor in Jawa Tengah on one PC,
+     clean on another): two surfaces lay in exactly the same plane (the Joglo plinth's cream body and its dark top band),
+     so the GPU's rounding decided which one showed. The band is now a frame round the body (the floor is cream as in the
+     design reference), every other coplanar pair in the five villages was separated or removed, the blob shadows sit
+     4 mm or more from every ground layer, and a test scans every village for coplanar surfaces. Rule: "Depth and
+     coplanar surfaces (Phase 44)" under Engineering rules.
 10. Real rewards, part 1 (Phase 15, backend only): `nusantara-play-be/src/modules/rewards/`. `RewardsService` is the
     ONLY code that changes XP and Points. Every change is one transaction: `pg_advisory_xact_lock` per user, server-built
     idempotency keys (`PROVINCE_ENTER:{userId}:{provinsiKode}`, `PROT_VIEW:{userId}:{protId}`,
@@ -1000,6 +1006,31 @@ constraints, extra legacy tables), so migrations must not assume anything about 
   `migration:run`, checking the schema after each step.
 - The entity is updated in the same commit, so local `synchronize()` and the migration produce the same column.
 
+### Depth and coplanar surfaces (Phase 44)
+
+Applies to every 3D mesh the frontend builds (villages, houses, gates, game spots, the map). Two surfaces that face the
+same way in the same plane z-fight at ANY depth precision: which one shows depends on the GPU's rounding, so it looks
+fine on one PC and striped on another (Phase 44: the Joglo floor). Depth precision cannot fix that; geometry must.
+
+- **Never coplanar**: two overlapping surfaces facing the same way are at least 1.5 mm apart, whatever they are.
+- **Hidden face underneath: remove it** (preferred): a slab under a floor, a band through a body, a wall end inside a
+  post. Build trims as frames round a body, not as slabs over it; let one part stop where the other starts (opposite
+  faces touching are fine: back faces are culled).
+- **Stacked flat surfaces** (floors on plinths, mats, courts, paths on the ground) are at least 2 cm apart; an
+  intentional decal (chalk lines, paths, water streaks, sign text on its board) at least 4 mm (`MIN_LAYER_OFFSET`),
+  listed in the `DECALS` allowlist of `nusantara-play-fe/tests/jelajah/coplanar-surfaces.test.ts` with its offset and
+  a reason. Sideways trims proud of a wall need only the 1.5 mm.
+- **Ends of pieces that overlap** (posts against walls, rails against panels, overlapping stripes or logs) get
+  different lengths, widths or heights (a few millimetres to 2 cm), never the same.
+- **polygonOffset** only for an intentional decal that cannot be lifted (none in the villages today).
+- **Transparent layers** without depth write (blob shadows: `BLOB_SHADOW_Y`) keep 4 mm from every ground layer.
+- **Camera**: near 0.5 m (`CAMERA_NEAR`, `nusantara-play-fe/lib/jelajah/engine/depth-layers.ts`), far max(140 m, fog
+  end + 30 m), 24-bit depth: about 0.24 mm per depth step at 45 m and 0.76 mm at the fog's end (80 m). Do not lower
+  near; it cannot rise much either (the camera can be 0.5 m above the ground at a 12° pitch).
+- **Test**: `pnpm test` runs `tests/jelajah/coplanar-surfaces.test.ts` over every village (full and lite tiers, the
+  merged village mesh, surroundings, water, sign planes): it fails with the part names (`Builder.part()` labels in
+  `village-geometry.ts`) and the plane. A new building or game spot must pass it; a new decal goes in `DECALS`.
+
 ## Lint baseline (after Phase 02)
 
 Phases must not add lint errors in the files they touch. Counts below are the whole-repo baseline.
@@ -1108,6 +1139,9 @@ Phases must not add lint errors in the files they touch. Counts below are the wh
 - Frontend after Phase 43: unchanged, 32 errors, 61 warnings (none of the new and touched source and test files has a
   problem; the same files as on `main` have problems, compared by file name).
 - Backend after Phase 43: unchanged (only CLAUDE.md and the phase report changed).
+- Frontend after Phase 44: unchanged, 32 errors, 61 warnings (none of the new and touched source and test files has a
+  problem; the same 49 files as on `main` have problems, compared by file name).
+- Backend after Phase 44: unchanged (only CLAUDE.md and the phase report changed).
 - Frontend `pnpm lint`: 44 errors, 87 warnings. Per rule: @typescript-eslint/no-unused-vars 47 (warn), @typescript-eslint/no-explicit-any 39, @next/next/no-img-element 26 (warn), react-hooks/exhaustive-deps 14 (warn), @typescript-eslint/no-empty-object-type 4, react-hooks/set-state-in-effect 1.
 
 ## Decisions log
@@ -1735,6 +1769,10 @@ Phases must not add lint errors in the files they touch. Counts below are the wh
   lose two falling bonang notes, draw one saron + one bonang note on the same pitch), the shared engine and mute key,
   no toggle in those games (they never had one): the sound starts only if the audio context runs after a gesture on the
   page, and a muted choice creates no AudioContext. No visual change.
+- 2026-12-09: Coplanar surfaces (Phase 44): exactly coplanar faces are removed or separated in the geometry (rule
+  "Depth and coplanar surfaces (Phase 44)"), never hidden with polygonOffset or a different near plane; the Joglo floor
+  is cream with the dark band as an edge frame (as the design reference); camera near stays 0.5 m; blob shadows at
+  0.054 m; an automated scan of every village guards it (intentional decals allowlisted with their offsets).
 
 ## Phase workflow
 
