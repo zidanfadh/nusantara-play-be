@@ -671,6 +671,15 @@ Direct-to-storage uploads, private until published, behind `UPLOAD_MODE` (backen
      design reference), every other coplanar pair in the five villages was separated or removed, the blob shadows sit
      4 mm or more from every ground layer, and a test scans every village for coplanar surfaces. Rule: "Depth and
      coplanar surfaces (Phase 44)" under Engineering rules.
+   - Congklak and Gasing sound (Phase 45): both games have full in-game sound and music, synthesized in code like the
+     other games (no recordings, no samples): Congklak a wooden tok per seed on a slendro-like pitch walk, rattles,
+     the store, capture, extra-turn and turn cues and a calm gamelan loop; Gasing a rope creak while winding up, the
+     throw, the landing, one hum per spinning top that drops and wobbles as it slows, wood hits with a crowd "ooh" on
+     strong ones, the clatter and the scrape, a kentongan at each round and a livelier loop whose kendang follows the
+     action. Both have the 🔊/🔇 toggle in the same place as the other games (the saved choice is shared by all games;
+     the first tap only unlocks audio, it never turns sound on against the choice); the pause sheet, a hidden tab or
+     leaving silence everything at once. The cue sheets are in `nusantara-play-be/docs/phase-reports/phase-45.md`.
+     Details in the frontend CLAUDE.md "Congklak and Gasing sound (Phase 45)".
 10. Real rewards, part 1 (Phase 15, backend only): `nusantara-play-be/src/modules/rewards/`. `RewardsService` is the
     ONLY code that changes XP and Points. Every change is one transaction: `pg_advisory_xact_lock` per user, server-built
     idempotency keys (`PROVINCE_ENTER:{userId}:{provinsiKode}`, `PROT_VIEW:{userId}:{protId}`,
@@ -1142,6 +1151,9 @@ Phases must not add lint errors in the files they touch. Counts below are the wh
 - Frontend after Phase 44: unchanged, 32 errors, 61 warnings (none of the new and touched source and test files has a
   problem; the same 49 files as on `main` have problems, compared by file name).
 - Backend after Phase 44: unchanged (only CLAUDE.md and the phase report changed).
+- Frontend after Phase 45: unchanged, 32 errors, 61 warnings (none of the 25 new and touched source and test files has
+  a problem; the same 49 files as on `main` have problems, compared by file name).
+- Backend after Phase 45: unchanged (only CLAUDE.md and the phase report changed).
 - Frontend `pnpm lint`: 44 errors, 87 warnings. Per rule: @typescript-eslint/no-unused-vars 47 (warn), @typescript-eslint/no-explicit-any 39, @next/next/no-img-element 26 (warn), react-hooks/exhaustive-deps 14 (warn), @typescript-eslint/no-empty-object-type 4, react-hooks/set-state-in-effect 1.
 
 ## Decisions log
@@ -1773,6 +1785,14 @@ Phases must not add lint errors in the files they touch. Counts below are the wh
   "Depth and coplanar surfaces (Phase 44)"), never hidden with polygonOffset or a different near plane; the Joglo floor
   is cream with the dark band as an edge frame (as the design reference); camera near stays 0.5 m; blob shadows at
   0.054 m; an automated scan of every village guards it (intentional decals allowlisted with their offsets).
+- 2026-12-10: Congklak and Gasing sound (Phase 45): every sound synthesized by `lib/audio`; one cue sheet file per game
+  (`lib/games/<game>/sound.ts`), played by a framework-free player whose methods take the context time last, so the
+  `?debug=1` offline WAV replays the recorded calls on the same code; one shared controller (`lib/games/game-sound.ts`)
+  for the saved choice, unlock, pause, hidden tab and the phone rules; hums and the rope are ONE looping voice each,
+  changed with setTargetAtTime at most every 50 ms; per-game voice caps (Congklak 8, Gasing 10, hums stolen last);
+  Congklak in slendro, Gasing in pelog bem; no countdown in Gasing, so its kentongan marks each round's start; the
+  end phrase moved from the music bus to the sfx bus at the same loudness (the music bus ducks under it); the Phase 43
+  hook `use-match-end-sound.ts` is removed; a tap on 🔊 while the session is "starting" mutes (it turned sound on).
 
 ## Phase workflow
 
